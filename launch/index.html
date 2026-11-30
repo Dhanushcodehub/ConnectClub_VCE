@@ -336,6 +336,11 @@
 
         video.addEventListener("ended", revealLaunch);
 
+        var started = false;
+        video.addEventListener("playing", function () {
+          started = true;
+        });
+
         // If the clip cannot play (blocked autoplay, codec/missing file), do not
         // strand the visitor on a black screen — offer the launch button.
         video.addEventListener("error", function () {
@@ -363,13 +368,22 @@
           if (!video.muted) video.play().catch(function () {});
         });
 
-        // Autoplay only works while muted; if it is refused, reveal the button.
-        var playAttempt = video.play();
-        if (playAttempt && playAttempt.catch) {
-          playAttempt.catch(function () {
+        // Autoplay only works while muted. If the browser refuses it (background tab,
+        // strict settings), retry when the page becomes visible before falling back.
+        function playOrFallback() {
+          var attempt = video.play();
+          if (!attempt || !attempt.catch) return;
+          attempt.catch(function () {
+            if (started || document.hidden) return;
             revealLaunch();
           });
         }
+
+        document.addEventListener("visibilitychange", function () {
+          if (!document.hidden && !started) playOrFallback();
+        });
+
+        playOrFallback();
       })();
     </script>
   </body>
