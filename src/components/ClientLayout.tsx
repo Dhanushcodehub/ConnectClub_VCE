@@ -25,7 +25,7 @@ export function ClientLayout({ children }: { children: React.ReactNode }) {
         {!isPortal && <Navbar />}
         
         <main className="flex-1 flex flex-col relative z-0">
-          {!isPortal && <GlobalChatListener />}
+          <GlobalChatListener />
           {children}
         </main>
         

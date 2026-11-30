@@ -1,4 +1,4 @@
-import { collection, getDocs, doc, getDoc, updateDoc, increment, addDoc, serverTimestamp, query, orderBy } from "firebase/firestore";
+import { collection, getDocs, doc, getDoc, updateDoc, increment, addDoc, serverTimestamp, query, orderBy, deleteDoc, arrayUnion, arrayRemove } from "firebase/firestore";
 import { db, isFirebaseConfigured } from "./config";
 import { ConnectEvent, eventsData } from "../data/events";
 import { ConnectProject, projectsData } from "../data/projects";
@@ -172,12 +172,26 @@ export async function resolveProjectCollection(projectId: string): Promise<strin
 }
 
 // Project Interactions
-export async function toggleProjectLike(projectId: string, isLiking: boolean, collectionName: string = "projects"): Promise<boolean> {
+export async function toggleProjectLike(
+  projectId: string, 
+  isLiking: boolean, 
+  collectionName: string = "projects",
+  userId?: string
+): Promise<boolean> {
   try {
     const docRef = doc(db, collectionName, projectId);
     await updateDoc(docRef, {
       likes: increment(isLiking ? 1 : -1)
     });
+
+    // If userId provided, record liked state on user profile for cross-device persistence
+    if (userId) {
+      const userRef = doc(db, "users", userId);
+      await updateDoc(userRef, {
+        likedProjects: isLiking ? arrayUnion(projectId) : arrayRemove(projectId)
+      }).catch(() => {});
+    }
+
     return true;
   } catch (error) {
     console.error("Error toggling like:", error);
@@ -236,6 +250,28 @@ export async function addProjectComment(
     return true;
   } catch (error) {
     console.error("Error adding comment:", error);
-    return false;
+    throw error;
+  }
+}
+
+export async function deleteProjectComment(
+  projectId: string,
+  commentId: string,
+  collectionName: string = "projects"
+): Promise<boolean> {
+  try {
+    const commentRef = doc(db, collectionName, projectId, "comments", commentId);
+    await deleteDoc(commentRef);
+
+    // Best-effort decrement comment count
+    const projectRef = doc(db, collectionName, projectId);
+    await updateDoc(projectRef, {
+      commentsCount: increment(-1)
+    }).catch(() => {});
+
+    return true;
+  } catch (error) {
+    console.error("Error deleting comment:", error);
+    throw error;
   }
 }

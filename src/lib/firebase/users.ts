@@ -1,4 +1,5 @@
-import { collection, getDocs, doc, getDoc, setDoc, updateDoc, query, where, orderBy, limit, addDoc, serverTimestamp, increment, deleteDoc, Timestamp, writeBatch } from "firebase/firestore";
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { collection, getDocs, doc, getDoc, setDoc, updateDoc, query, where, orderBy, limit, addDoc, serverTimestamp, increment, deleteDoc } from "firebase/firestore";
 import { db, isFirebaseConfigured } from "./config";
 import { commitInChunks, type BatchOp } from "@/lib/firebase/batch";
 import { generateTicketId } from "@/lib/tickets";
@@ -428,6 +429,73 @@ export async function getUserProjects(userId: string, approvedOnly = false): Pro
   } catch (error) {
     console.error("Error fetching user projects:", error);
     return [];
+  }
+}
+
+export async function updateUserProject(
+  projectId: string,
+  updates: Partial<Pick<UserProject, "title" | "description" | "technologies" | "githubUrl" | "demoUrl" | "banner" | "screenshots">>
+): Promise<void> {
+  try {
+    const docRef = doc(db, USER_PROJECTS_COLLECTION, projectId);
+    await updateDoc(docRef, {
+      ...updates,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.error("Error updating user project:", error);
+    throw error;
+  }
+}
+
+export async function deleteUserProject(projectId: string, userId?: string): Promise<void> {
+  try {
+    const docRef = doc(db, USER_PROJECTS_COLLECTION, projectId);
+    await deleteDoc(docRef);
+
+    if (userId) {
+      const userRef = doc(db, USERS_COLLECTION, userId);
+      await updateDoc(userRef, { projectsCount: increment(-1) }).catch(() => {});
+    }
+  } catch (error) {
+    console.error("Error deleting user project:", error);
+    throw error;
+  }
+}
+
+export async function getAllCommunityProjects(): Promise<UserProject[]> {
+  if (!isFirebaseConfigured) return [];
+  try {
+    const q = query(
+      collection(db, USER_PROJECTS_COLLECTION),
+      limit(100)
+    );
+    const querySnapshot = await getDocs(q);
+    const projects = querySnapshot.docs.map(d => ({
+      id: d.id,
+      ...d.data()
+    })) as UserProject[];
+    return projects.sort((a, b) => {
+      const timeA = a.createdAt?.toMillis?.() || 0;
+      const timeB = b.createdAt?.toMillis?.() || 0;
+      return timeB - timeA;
+    });
+  } catch (error) {
+    console.error("Error fetching all community projects:", error);
+    return [];
+  }
+}
+
+export async function moderateUserProject(projectId: string, status: "approved" | "rejected"): Promise<void> {
+  try {
+    const docRef = doc(db, USER_PROJECTS_COLLECTION, projectId);
+    await updateDoc(docRef, {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.error("Error moderating user project:", error);
+    throw error;
   }
 }
 

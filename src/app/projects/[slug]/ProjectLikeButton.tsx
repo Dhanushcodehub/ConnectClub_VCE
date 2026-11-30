@@ -3,6 +3,9 @@
 import { useState, useEffect } from "react";
 import { Heart } from "lucide-react";
 import { toggleProjectLike } from "@/lib/firebase/api";
+import { useAuth } from "@/lib/contexts/AuthContext";
+import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 
 export default function ProjectLikeButton({ 
   projectId, 
@@ -13,50 +16,67 @@ export default function ProjectLikeButton({
   initialLikes: number;
   collectionName: string;
 }) {
+  const { user } = useAuth();
+  const router = useRouter();
   const [likes, setLikes] = useState(initialLikes);
   const [isLiked, setIsLiked] = useState(false);
   const [isLiking, setIsLiking] = useState(false);
 
   useEffect(() => {
-    // Check local storage to see if user already liked
-    const likedProjects = JSON.parse(localStorage.getItem("likedProjects") || "{}");
-    if (likedProjects[projectId]) {
-      setIsLiked(true);
-    }
-  }, [projectId]);
+    const timer = setTimeout(() => {
+      const storageKey = user?.uid ? `likedProjects_${user.uid}` : "likedProjects";
+      const likedProjects = JSON.parse(localStorage.getItem(storageKey) || "{}");
+      if (likedProjects[projectId]) {
+        setIsLiked(true);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [projectId, user?.uid]);
 
   const handleLike = async () => {
+    if (!user) {
+      toast.error("Please sign in to like this project.", {
+        action: {
+          label: "Sign In",
+          onClick: () => router.push("/u/login"),
+        },
+      });
+      return;
+    }
+
     if (isLiking) return;
     setIsLiking(true);
 
-    const likedProjects = JSON.parse(localStorage.getItem("likedProjects") || "{}");
-    const currentlyLiked = !!likedProjects[projectId];
+    const storageKey = `likedProjects_${user.uid}`;
+    const likedProjects = JSON.parse(localStorage.getItem(storageKey) || "{}");
+    const currentlyLiked = isLiked;
+    const nextLiked = !currentlyLiked;
     
     // Optimistic update
-    setIsLiked(!currentlyLiked);
-    setLikes(prev => currentlyLiked ? prev - 1 : prev + 1);
+    setIsLiked(nextLiked);
+    setLikes(prev => nextLiked ? prev + 1 : Math.max(0, prev - 1));
 
-    // Save to local storage
-    if (currentlyLiked) {
-      delete likedProjects[projectId];
-    } else {
+    if (nextLiked) {
       likedProjects[projectId] = true;
+    } else {
+      delete likedProjects[projectId];
     }
-    localStorage.setItem("likedProjects", JSON.stringify(likedProjects));
+    localStorage.setItem(storageKey, JSON.stringify(likedProjects));
 
-    // Send to Firebase
-    const success = await toggleProjectLike(projectId, !currentlyLiked, collectionName);
+    // Send to Firebase with userId to update Firestore counter and profile
+    const success = await toggleProjectLike(projectId, nextLiked, collectionName, user.uid);
     
     if (!success) {
       // Revert if failed
       setIsLiked(currentlyLiked);
-      setLikes(prev => currentlyLiked ? prev + 1 : prev - 1);
+      setLikes(prev => currentlyLiked ? prev + 1 : Math.max(0, prev - 1));
       if (currentlyLiked) {
         likedProjects[projectId] = true;
       } else {
         delete likedProjects[projectId];
       }
-      localStorage.setItem("likedProjects", JSON.stringify(likedProjects));
+      localStorage.setItem(storageKey, JSON.stringify(likedProjects));
+      toast.error("Could not update like. Please try again.");
     }
 
     setIsLiking(false);

@@ -22,7 +22,7 @@ function fireOSNotification(title: string, body: string, onClick?: () => void) {
 }
 
 export function GlobalChatListener() {
-  const { user, role } = useAuth();
+  const { user, role, loading } = useAuth();
   const { toast } = useNotifications();
   const pathname = usePathname();
 
@@ -30,10 +30,18 @@ export function GlobalChatListener() {
   const initialLoadRef = useRef(true);
   const lastGlobalMsgIdRef = useRef<string | null>(null);
 
-  // ── 1. Chat & DM listener ─────────────────────────────────────────────────
+  // Reset chat listener tracking whenever the authenticated user identity changes
   useEffect(() => {
-    // Only staff (admins and club members) participate in club/DM chat.
-    if (!user || !user.email || (role !== "admin" && role !== "member")) return;
+    initialLoadRef.current = true;
+    lastGlobalMsgIdRef.current = null;
+  }, [user?.uid]);
+
+  // ── 1. Chat & DM listener (STRICTLY STAFF: Admins and Members only) ─────────
+  useEffect(() => {
+    // Under NO circumstances may ordinary students or unauthenticated users attach chat listeners.
+    if (loading || !user || !user.email || (role !== "admin" && role !== "member")) {
+      return;
+    }
 
     let initTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -158,12 +166,12 @@ export function GlobalChatListener() {
       unsubscribeGlobal();
       unsubscribeDM();
     };
-  }, [user, role, pathname, toast]);
+  }, [user, role, loading, pathname, toast]);
 
-  // ── 2. Admin broadcast → native OS popup ─────────────────────────────────
+  // ── 2. Admin broadcast → native OS popup (Direct student alerts) ──────────
   useEffect(() => {
-    // Only for logged-in students (uid exists, role is NOT admin/member portal)
-    if (!user?.uid) return;
+    // Only logged-in users with a valid UID receive notifications specifically targeted to them.
+    if (loading || !user?.uid) return;
 
     const seenNotifIds = new Set<string>();
     let isInitialLoad = true;
@@ -214,7 +222,7 @@ export function GlobalChatListener() {
     });
 
     return () => unsubscribe();
-  }, [user?.uid, toast]);
+  }, [user?.uid, loading, toast]);
 
   return null;
 }
