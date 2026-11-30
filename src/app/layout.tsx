@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Unbounded, Syne, Sigmar_One, Anton } from "next/font/google";
+import { Inter, Unbounded, Syne, Sigmar_One, Anton, Bowlby_One } from "next/font/google";
 import "./globals.css";
 import { SmoothScroll } from "@/components/SmoothScroll";
 import { ClientLayout } from "@/components/ClientLayout";
@@ -16,6 +16,13 @@ const anton = Anton({
 
 const sigmarOne = Sigmar_One({
   variable: "--font-sigmar-one",
+  weight: "400",
+  subsets: ["latin"],
+  display: "swap",
+});
+
+const bowlbyOne = Bowlby_One({
+  variable: "--font-bowlby-one",
   weight: "400",
   subsets: ["latin"],
   display: "swap",
@@ -116,7 +123,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${unbounded.variable} ${syne.variable} ${inter.variable} ${sigmarOne.variable} ${anton.variable} min-h-screen antialiased dark`}
+      className={`${unbounded.variable} ${syne.variable} ${inter.variable} ${sigmarOne.variable} ${anton.variable} ${bowlbyOne.variable} min-h-screen antialiased dark`}
     >
       <head>
         {/* Organization JSON-LD Structured Data */}

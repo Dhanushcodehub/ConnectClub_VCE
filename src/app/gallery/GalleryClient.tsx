@@ -315,7 +315,7 @@ export default function GalleryPage() {
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-          className="flex flex-col gap-3 md:gap-4 w-full overflow-hidden"
+          className="flex flex-col gap-3 md:gap-4 w-full overflow-hidden mx-auto max-w-[1280px] px-4 sm:px-6"
         >
           {/* Row 1 → scrolls left */}
           <MarqueeRow

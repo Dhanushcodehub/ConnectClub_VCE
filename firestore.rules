@@ -341,6 +341,22 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // "Coming Soon" events — notify-me interest list
+    match /event_interests/{docId} {
+      allow read: if isAdmin() ||
+        (isSignedIn() && resource.data.get('userId', null) == request.auth.uid);
+      allow create: if isSignedIn() &&
+        request.resource.data.get('userId', null) == request.auth.uid &&
+        request.resource.data.get('eventId', '') is string &&
+        request.resource.data.get('eventTitle', '') is string;
+      allow update: if isAdmin() ||
+        (isSignedIn() &&
+          resource.data.get('userId', null) == request.auth.uid &&
+          request.resource.data.get('userId', null) == request.auth.uid);
+      allow delete: if isAdmin() ||
+        (isSignedIn() && resource.data.get('userId', null) == request.auth.uid);
+    }
+
     // Default deny for everything else unless admin
     match /{document=**} {
       allow read, write: if isAdmin();

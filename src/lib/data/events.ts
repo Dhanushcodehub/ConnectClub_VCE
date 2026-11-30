@@ -20,6 +20,7 @@ export interface ConnectEvent {
   organizedBy?: string;
   isClosed?: boolean;
   hidden?: boolean;
+  comingSoon?: boolean;
 }
 
 export const eventsData: ConnectEvent[] = [

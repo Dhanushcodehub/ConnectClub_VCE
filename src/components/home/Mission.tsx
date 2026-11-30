@@ -16,7 +16,7 @@ const pillars = [
   },
   {
     label: "Learn",
-    desc: "Industry-grade stacks â€” Next.js, Firebase, AI/ML â€” before you graduate.",
+    desc: "Industry-grade skills to prepare you for the workforce before you graduate.",
     icon: <Lightbulb className="w-5 h-5" />,
     color: "text-amber-400",
     iconBg: "bg-amber-500/10 border-amber-500/20",
@@ -25,7 +25,7 @@ const pillars = [
   },
   {
     label: "Ship",
-    desc: "Products with actual users, not just demos that sit on your hard drive.",
+    desc: "Products with actual users, not just demos that sit on your hard drive. ",
     icon: <Rocket className="w-5 h-5" />,
     color: "text-emerald-400",
     iconBg: "bg-emerald-500/10 border-emerald-500/20",
@@ -67,7 +67,7 @@ export function Mission() {
           >
             <motion.h2
               variants={fadeUp}
-              className="text-h2 font-sigmar font-normal uppercase tracking-tighter text-white mb-6"
+              className="text-h2 font-bowlby font-normal uppercase tracking-tight text-white mb-6 leading-[1.1]"
             >
               We bridge the gap between{" "}
               <span className="text-highlight">
@@ -80,7 +80,7 @@ export function Mission() {
               variants={fadeUp}
               className="text-body text-white/40 max-w-2xl mb-14"
             >
-              Connect Club is more than a tech community â€” it&apos;s a launchpad. We
+              Connect Club is more than a tech community it&apos;s a launchpad. We
               prepare students for real-world engineering through hands-on
               projects, hackathons, and direct mentorship from industry
               professionals.

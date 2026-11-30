@@ -34,6 +34,7 @@ export default function CreateEventPage() {
     certificates: false,
     isClosed: false,
     hidden: false,
+    comingSoon: false,
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -509,6 +510,49 @@ export default function CreateEventPage() {
                     >
                       <EyeOff className="w-3.5 h-3.5 text-amber-400" />
                       Hidden
+                    </button>
+                  </div>
+                </div>
+
+                {/* Coming Soon Toggle */}
+                <div className="p-3.5 sm:p-4 rounded-xl border border-white/10 bg-white/[0.02]">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-white">
+                        <span>Coming Soon</span>
+                        <span className={cn(
+                          "px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border",
+                          formData.comingSoon
+                            ? "bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30"
+                            : "bg-white/5 text-white/50 border-white/10"
+                        )}>
+                          {formData.comingSoon ? "On" : "Off"}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-white/50 mt-0.5">
+                        {formData.comingSoon
+                          ? "Public visitors see a Coming Soon page with a Notify me button instead of the event details."
+                          : "Public visitors see the full event page with the registration button."}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(formData.comingSoon)}
+                      onClick={() => setFormData({ ...formData, comingSoon: !formData.comingSoon })}
+                      className={cn(
+                        "relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary/50",
+                        formData.comingSoon ? "bg-fuchsia-600" : "bg-white/20"
+                      )}
+                      title={formData.comingSoon ? "Click to reveal the full event page" : "Click to show a Coming Soon page"}
+                    >
+                      <span
+                        className={cn(
+                          "pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+                          formData.comingSoon ? "translate-x-5" : "translate-x-0"
+                        )}
+                      />
                     </button>
                   </div>
                 </div>

@@ -20,7 +20,7 @@ export function CTA() {
           >
             <motion.h2
               variants={fadeUp}
-              className="text-4xl md:text-6xl font-sigmar font-normal uppercase tracking-tighter text-white mb-6 whitespace-nowrap"
+              className="text-4xl md:text-6xl font-bowlby font-normal uppercase tracking-tight text-white mb-6 whitespace-nowrap"
             >
               GET IN <span className="text-highlight ml-2 md:ml-4">TOUCH</span>
             </motion.h2>
@@ -59,16 +59,11 @@ export function CTA() {
               <motion.div variants={fadeUp} className="flex flex-col items-center md:items-start space-y-8">
                 <div>
                   <h4 className="text-primary font-bold tracking-widest uppercase text-[10px] mb-2">Connect Club Email</h4>
-                  <a href="mailto:connectclub@vce.ac.in" className="text-lg md:text-xl font-bold text-white hover:text-primary transition-colors">
-                    connectclub@vce.ac.in
+                  <a href="mailto:connectclub.vce@gmail.com" className="text-lg md:text-xl font-bold text-white hover:text-primary transition-colors">
+                    connectclub.vce@gmail.com
                   </a>
                 </div>
-                <div>
-                  <h4 className="text-primary font-bold tracking-widest uppercase text-[10px] mb-2">Support Email</h4>
-                  <a href="mailto:support@connectclubvce.in" className="text-lg md:text-xl font-bold text-white hover:text-primary transition-colors">
-                    support@connectclubvce.in
-                  </a>
-                </div>
+                
               </motion.div>
             </div>
 

@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef } from "react";
 import { animate, useInView } from "framer-motion";
 import { motion } from "framer-motion";
-import { Users, Zap, Layers, GraduationCap } from "lucide-react";
+import { Users, Zap, Layers, GraduationCap, Infinity as InfinityIcon } from "lucide-react";
 import { staggerContainer, fadeUp, viewportOnce } from "@/lib/animations";
 
 function Counter({
@@ -47,6 +47,7 @@ interface StatItem {
   label: string;
   defaultVal: number;
   suffix: string;
+  infinite?: boolean;
   icon: React.ReactNode;
   color: string;
   accent: string;
@@ -93,6 +94,7 @@ const STAT_CONFIGS: StatItem[] = [
     label: "Student Participations",
     defaultVal: 0,
     suffix: "+",
+    infinite: true,
     icon: <GraduationCap className="w-5 h-5" />,
     color: "text-emerald-400",
     accent: "bg-emerald-500/10 border-emerald-500/20",
@@ -161,7 +163,7 @@ export function StickyStats() {
           </motion.div>
           <motion.h2
             variants={fadeUp}
-            className="text-h2 font-sigmar font-normal uppercase tracking-tighter text-white"
+            className="text-h2 font-bowlby font-normal uppercase tracking-tight text-white"
           >
             What We&apos;ve{" "}
             <span className="text-highlight">Accomplished</span>
@@ -211,7 +213,16 @@ export function StickyStats() {
                 <div
                   className={`text-4xl font-black tracking-tight mb-1 ${stat.color} relative z-10 min-h-[40px] flex items-center`}
                 >
-                  <Counter to={val} suffix={stat.suffix} />
+                  {stat.infinite ? (
+                    <InfinityIcon
+                      className="w-9 h-9"
+                      strokeWidth={3.5}
+                      role="img"
+                      aria-label="Unlimited participations"
+                    />
+                  ) : (
+                    <Counter to={val} suffix={stat.suffix} />
+                  )}
                 </div>
 
                 {/* Label */}

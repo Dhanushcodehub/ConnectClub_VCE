@@ -252,7 +252,7 @@ export default async function ProjectDetailPage({
               <h3 className="text-xl font-display font-black text-white mb-8 uppercase">Tech Stack</h3>
               <div className="flex flex-wrap gap-2 mb-10">
                 {project.technologies.map((tech: string) => (
-                  <span key={tech} className="px-4 py-2 bg-[#0C0C0E] border border-white/10 rounded-full text-xs font-sigmar font-normal uppercase text-white/90">
+                  <span key={tech} className="px-4 py-2 bg-[#0C0C0E] border border-white/10 rounded-full text-xs font-bowlby font-normal uppercase text-white/90">
                     {tech}
                   </span>
                 ))}

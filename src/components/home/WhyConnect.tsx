@@ -8,7 +8,7 @@ const pillars = [
   {
     title: "Build Real Projects",
     description:
-      "Move beyond tutorials. We build open-source tools and platforms that are actually used by students and faculty.",
+      "Move beyond tutorials. We build open-source tools and platforms that are actually used by students.",
     icon: <Code className="w-6 h-6" />,
     color: "text-blue-400",
     iconBg: "bg-blue-500/10 border-blue-500/20",
@@ -19,7 +19,7 @@ const pillars = [
   {
     title: "Elite Network",
     description:
-      "Connect with the top performers on campus. Your network is your net worth â€” and here it's exceptional.",
+      "Connect with the top performers on campus. Your network is your net worth and here it's exceptional.",
     icon: <Users className="w-6 h-6" />,
     color: "text-cyan-400",
     iconBg: "bg-cyan-500/10 border-cyan-500/20",
@@ -30,7 +30,7 @@ const pillars = [
   {
     title: "Fast-Track Growth",
     description:
-      "Mentorship and weekly learning sessions to accelerate your engineering career before graduation.",
+      "Mentorship and learning sessions to accelerate your engineering career before graduation.",
     icon: <Rocket className="w-6 h-6" />,
     color: "text-violet-400",
     iconBg: "bg-violet-500/10 border-violet-500/20",
@@ -52,7 +52,7 @@ const pillars = [
   {
     title: "Industry Ready",
     description:
-      "Learn Next.js, Firebase, AI/ML, DevOps â€” real stacks, not just theory.",
+      " Become Industry ready with real-world skills, not just theory.",
     icon: <Zap className="w-6 h-6" />,
     color: "text-emerald-400",
     iconBg: "bg-emerald-500/10 border-emerald-500/20",
@@ -83,7 +83,7 @@ export function WhyConnect() {
           </motion.div>
           <motion.h2
             variants={fadeUp}
-            className="text-h2 font-sigmar font-normal uppercase tracking-tighter text-white"
+            className="text-h2 font-bowlby font-normal uppercase tracking-tight text-white"
           >
             Why{" "}
             <span className="text-highlight">Connect?</span>

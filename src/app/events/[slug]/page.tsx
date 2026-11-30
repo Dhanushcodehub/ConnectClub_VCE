@@ -5,6 +5,7 @@ import { Calendar, MapPin, Users, ArrowRight, CheckCircle2 } from "lucide-react"
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import EventDetailClient from "./EventDetailClient";
+import ComingSoonClient from "./ComingSoonClient";
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +70,15 @@ export default async function EventDetailPage({
 
   if (!event) {
     notFound();
+  }
+
+  // Events flagged as "Coming Soon" hide their details from the public
+  if (event.comingSoon) {
+    return (
+      <article className="pb-20">
+        <ComingSoonClient event={event} />
+      </article>
+    );
   }
 
   // Event JSON-LD Structured Data

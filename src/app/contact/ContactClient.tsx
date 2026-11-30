@@ -114,8 +114,8 @@ export default function ContactPage() {
               <div className="flex flex-col items-center lg:items-start">
                 <h3 className="text-lg md:text-xl font-bold text-white uppercase tracking-tight mb-1">Email Us</h3>
                 <p className="text-[14px] text-white/50 mb-2 leading-relaxed max-w-xs">For general inquiries, partnerships, or sponsorships.</p>
-                <a href="mailto:hello@connectclubvce.in" className="text-[14px] text-white font-semibold hover:text-primary transition-colors inline-block relative after:absolute after:bottom-0 after:left-0 after:w-full after:h-[1px] after:bg-primary after:origin-center lg:after:origin-right after:scale-x-0 hover:after:origin-center lg:hover:after:origin-left hover:after:scale-x-100 after:transition-transform after:duration-300">
-                  hello@connectclubvce.in
+                <a href="mailto:connectclub.vce@gmail.com" className="text-[14px] text-white font-semibold hover:text-primary transition-colors inline-block relative after:absolute after:bottom-0 after:left-0 after:w-full after:h-[1px] after:bg-primary after:origin-center lg:after:origin-right after:scale-x-0 hover:after:origin-center lg:hover:after:origin-left hover:after:scale-x-100 after:transition-transform after:duration-300">
+                  connectclub.vce@gmail.com
                 </a>
               </div>
             </div>

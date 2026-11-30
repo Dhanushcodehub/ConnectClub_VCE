@@ -42,7 +42,7 @@ export function FeaturedEvent({ event }: FeaturedEventProps) {
           </motion.div>
           <motion.h2
             variants={fadeUp}
-            className="text-h2 font-sigmar font-normal uppercase tracking-tighter text-white"
+            className="text-h2 font-bowlby font-normal uppercase tracking-tight text-white"
           >
             What&apos;s{" "}
             <span className="text-highlight">Coming Up</span>
