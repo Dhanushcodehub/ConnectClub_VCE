@@ -1,12 +1,27 @@
 "use client";
 
 import { motion } from "framer-motion";
-import Link from "next/link";
 import { CTAButton } from "@/components/ui/CTAButton";
 import { ArrowRight, Calendar, MapPin, Users } from "lucide-react";
 import { staggerContainer, fadeUp, slideInLeft, viewportOnce } from "@/lib/animations";
+import { ConnectEvent } from "@/lib/data/events";
+import { cn } from "@/lib/utils";
 
-export function FeaturedEvent() {
+interface FeaturedEventProps {
+  event?: ConnectEvent | null;
+}
+
+export function FeaturedEvent({ event }: FeaturedEventProps) {
+  if (!event) return null;
+
+  const eventTitle = event.title || "Featured Event";
+  const eventBanner = event.banner || "/inspirex.jpg";
+  const eventDesc = event.description || "A day of talks, conversations, and practical insight from founders, creators, and technology leaders.";
+  const eventVenue = event.venue || "Main Auditorium, VCE";
+  const eventDate = event.date || "Coming Soon";
+  const eventLink = `/events/${event.id}`;
+  const isRegistrationClosed = Boolean(event.isClosed);
+
   return (
     <section className="py-28 relative z-10">
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.08] to-transparent" />
@@ -47,8 +62,8 @@ export function FeaturedEvent() {
             {/* Image */}
             <div className="md:col-span-5 relative min-h-[280px] md:min-h-[420px] overflow-hidden">
               <img
-                src="/inspirex.jpg"
-                alt="InspireX Season 2"
+                src={eventBanner}
+                alt={eventTitle}
                 className="absolute inset-0 w-full h-full object-cover transition-transform duration-[1200ms] hover:scale-105"
               />
               {/* Image overlays */}
@@ -57,9 +72,18 @@ export function FeaturedEvent() {
 
               {/* Status badge */}
               <div className="absolute top-5 left-5 z-10">
-                <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-emerald-500/30 bg-[#0A1A0F] text-emerald-400 text-[10px] font-bold uppercase tracking-widest">
-                  <span className="w-1.5 h-1.5 rounded-md bg-emerald-400 animate-pulse" />
-                  Upcoming
+                <span className={cn(
+                  "inline-flex items-center gap-2 px-3 py-1.5 rounded-md border text-[10px] font-bold uppercase tracking-widest",
+                  event.status === "Upcoming"
+                    ? "border-emerald-500/30 bg-[#0A1A0F] text-emerald-400"
+                    : event.status === "Ongoing"
+                      ? "border-green-500/30 bg-[#0A1A0F] text-green-400"
+                      : "border-white/20 bg-white/5 text-white/60"
+                )}>
+                  {event.status === "Upcoming" && (
+                    <span className="w-1.5 h-1.5 rounded-md bg-emerald-400 animate-pulse" />
+                  )}
+                  {event.status}
                 </span>
               </div>
             </div>
@@ -73,18 +97,18 @@ export function FeaturedEvent() {
                 viewport={viewportOnce}
               >
                 <motion.span variants={fadeUp} className="eyebrow text-white/30 block mb-4">
-                  InspireX Season 2
+                  {eventTitle}
                 </motion.span>
 
                 <motion.h3
                   variants={fadeUp}
                   className="text-h3 font-black uppercase tracking-tighter text-primary mb-5"
                 >
-                  InspireX Season 2
+                  {eventTitle}
                 </motion.h3>
 
-                <motion.p variants={fadeUp} className="text-body text-white/40 mb-8 max-w-lg leading-relaxed">
-                  A Full day event featuring inspiring talks, Real World Opportunities, and networking opportunities with industry leaders. Join us to explore the latest trends and innovations in technology and design.
+                <motion.p variants={fadeUp} className="text-body text-white/40 mb-8 max-w-lg leading-relaxed line-clamp-4">
+                  {eventDesc}
                 </motion.p>
 
                 <motion.div
@@ -92,9 +116,9 @@ export function FeaturedEvent() {
                   className="flex flex-col sm:flex-row gap-4 mb-10"
                 >
                   {[
-                    { icon: <Calendar className="w-4 h-4" />, text: "Coming Soon" },
-                    { icon: <MapPin className="w-4 h-4" />, text: "Main Auditorium, VCE" },
-                    { icon: <Users className="w-4 h-4" />, text: "200+ Participants" },
+                    { icon: <Calendar className="w-4 h-4" />, text: eventDate },
+                    { icon: <MapPin className="w-4 h-4" />, text: eventVenue },
+                    { icon: <Users className="w-4 h-4" />, text: event.organizedBy || "Connect Club" },
                   ].map((item, i) => (
                     <div
                       key={i}
@@ -102,19 +126,19 @@ export function FeaturedEvent() {
                       style={{ background: "#0A0B14" }}
                     >
                       <span className="text-blue-400">{item.icon}</span>
-                      {item.text}
+                      <span className="truncate max-w-[200px]">{item.text}</span>
                     </div>
                   ))}
                 </motion.div>
 
                 <motion.div variants={fadeUp}>
                   <CTAButton
-                    href="/events/inspirex-2026"
+                    href={eventLink}
                     variant="primary"
                     size="md"
                     icon={<ArrowRight className="w-4 h-4 text-current" />}
                   >
-                    Register Now
+                    {isRegistrationClosed ? "View Details" : "Register Now"}
                   </CTAButton>
                 </motion.div>
               </motion.div>

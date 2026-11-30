@@ -1,60 +1,85 @@
-import { collection, getDocs, doc, getDoc, updateDoc, increment, addDoc, serverTimestamp, query, orderBy, Timestamp } from "firebase/firestore";
+import { collection, getDocs, doc, getDoc, updateDoc, increment, addDoc, serverTimestamp, query, orderBy } from "firebase/firestore";
 import { db, isFirebaseConfigured } from "./config";
 import { ConnectEvent, eventsData } from "../data/events";
 import { ConnectProject, projectsData } from "../data/projects";
 
 // Events
-export async function getEvents(): Promise<ConnectEvent[]> {
-  if (!isFirebaseConfigured) return eventsData;
-  try {
-    const querySnapshot = await getDocs(collection(db, "events"));
-    if (querySnapshot.empty) {
-      return eventsData;
-    }
-    return querySnapshot.docs.map(doc => {
-      const event = { id: doc.id, ...doc.data() } as ConnectEvent;
-      if (event.id === "inspirex-s2") {
-        return {
-          ...event,
-          date: "September 13, 2026",
-          venue: "Main Auditorium, Vardhaman College of Engineering",
-          price: "₹499",
-          registrationLink: undefined,
-          status: "Past",
-        };
+export async function getEvents(options?: { includeHidden?: boolean }): Promise<ConnectEvent[]> {
+  const includeHidden = options?.includeHidden ?? false;
+  let events: ConnectEvent[] = [];
+
+  if (!isFirebaseConfigured) {
+    events = eventsData;
+  } else {
+    try {
+      const querySnapshot = await getDocs(collection(db, "events"));
+      if (querySnapshot.empty) {
+        events = eventsData;
+      } else {
+        events = querySnapshot.docs.map(doc => {
+          const event = { id: doc.id, ...doc.data() } as ConnectEvent;
+          if (event.id === "inspirex-s2") {
+            return {
+              ...event,
+              date: "September 13, 2026",
+              venue: "Main Auditorium, Vardhaman College of Engineering",
+              price: "₹499",
+              registrationLink: undefined,
+              status: "Past",
+            };
+          }
+          return event;
+        });
       }
-      return event;
-    });
-  } catch (error) {
-    console.error("Error fetching events:", error);
-    return eventsData;
+    } catch (error) {
+      console.error("Error fetching events:", error);
+      events = eventsData;
+    }
   }
+
+  if (!includeHidden) {
+    return events.filter(e => !e.hidden);
+  }
+  return events;
 }
 
-export async function getEventBySlug(slug: string): Promise<ConnectEvent | null> {
-  if (!isFirebaseConfigured) return eventsData.find(e => e.id === slug) || null;
-  try {
-    const docRef = doc(db, "events", slug);
-    const docSnap = await getDoc(docRef);
-    if (docSnap.exists()) {
-      const event = { id: docSnap.id, ...docSnap.data() } as ConnectEvent;
-      if (event.id === "inspirex-s2") {
-        return {
-          ...event,
-          date: "September 13, 2026",
-          venue: "Main Auditorium, Vardhaman College of Engineering",
-          price: "₹499",
-          registrationLink: undefined,
-          status: "Past",
-        };
+export async function getEventBySlug(slug: string, options?: { includeHidden?: boolean }): Promise<ConnectEvent | null> {
+  const includeHidden = options?.includeHidden ?? false;
+  let event: ConnectEvent | null = null;
+
+  if (!isFirebaseConfigured) {
+    event = eventsData.find(e => e.id === slug) || null;
+  } else {
+    try {
+      const docRef = doc(db, "events", slug);
+      const docSnap = await getDoc(docRef);
+      if (docSnap.exists()) {
+        const data = { id: docSnap.id, ...docSnap.data() } as ConnectEvent;
+        if (data.id === "inspirex-s2") {
+          event = {
+            ...data,
+            date: "September 13, 2026",
+            venue: "Main Auditorium, Vardhaman College of Engineering",
+            price: "₹499",
+            registrationLink: undefined,
+            status: "Past",
+          };
+        } else {
+          event = data;
+        }
+      } else {
+        event = eventsData.find(e => e.id === slug) || null;
       }
-      return event;
+    } catch (error) {
+      console.error("Error fetching event:", error);
+      event = eventsData.find(e => e.id === slug) || null;
     }
-    return eventsData.find(e => e.id === slug) || null;
-  } catch (error) {
-    console.error("Error fetching event:", error);
-    return eventsData.find(e => e.id === slug) || null;
   }
+
+  if (event && !includeHidden && event.hidden) {
+    return null;
+  }
+  return event;
 }
 
 // Projects
@@ -134,7 +159,7 @@ export async function getProjectBySlug(slug: string): Promise<ConnectProject | n
 }
 
 // Helper to resolve collection dynamically
-async function resolveProjectCollection(projectId: string): Promise<string> {
+export async function resolveProjectCollection(projectId: string): Promise<string> {
   const pRef = doc(db, "projects", projectId);
   const pSnap = await getDoc(pRef);
   if (pSnap.exists()) return "projects";
@@ -166,7 +191,7 @@ export interface ProjectComment {
   authorPhotoUrl?: string;
   authorId?: string;
   content: string;
-  timestamp: any;
+  timestamp: unknown;
 }
 
 export async function getProjectComments(projectId: string, collectionName: string = "projects"): Promise<ProjectComment[]> {

@@ -6,16 +6,14 @@ import {
   AlertCircle, 
   BarChart3, 
   CreditCard, 
-  Users, 
   Calendar, 
   FileText, 
-  ShieldCheck,
-  TrendingUp
+  ShieldCheck
 } from "lucide-react";
 import { getEvents } from "@/lib/firebase/api";
 
 export default async function EventManagementPage() {
-  const events = await getEvents();
+  const events = await getEvents({ includeHidden: true });
 
   return (
     <div className="p-4 sm:p-6 md:p-8 max-w-7xl mx-auto space-y-6 sm:space-y-8">
@@ -112,10 +110,15 @@ export default async function EventManagementPage() {
                       {isManaged ? <Sparkles className="w-6 h-6" /> : <Ticket className="w-6 h-6" />}
                     </div>
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border uppercase ${theme.badgeBg}`}>
                           {theme.tag}
                         </span>
+                        {event.hidden && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md border uppercase bg-amber-500/15 text-amber-400 border-amber-500/30">
+                            Hidden
+                          </span>
+                        )}
                         <span className="text-[11px] text-white/40 hidden sm:inline">{theme.highlight}</span>
                       </div>
                       <h2 className="text-xl sm:text-2xl font-black text-white mt-1 leading-tight">{event.title}</h2>

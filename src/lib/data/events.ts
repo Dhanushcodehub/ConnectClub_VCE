@@ -19,6 +19,7 @@ export interface ConnectEvent {
   price?: string;
   organizedBy?: string;
   isClosed?: boolean;
+  hidden?: boolean;
 }
 
 export const eventsData: ConnectEvent[] = [
@@ -39,6 +40,7 @@ export const eventsData: ConnectEvent[] = [
       { time: "09:30 AM", title: "Keynote Session I" },
       { time: "02:30 PM", title: "Keynote Session II" }
     ],
+    hidden: true,
   },
   {
     id: "cloud-summit-2026",

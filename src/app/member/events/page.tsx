@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { collection, getDocs, doc, deleteDoc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
-import { ConnectEvent } from "@/lib/data/events";
-import { Plus, Edit2, Trash2 } from "lucide-react";
+import { ConnectEvent, eventsData } from "@/lib/data/events";
+import { Plus, Edit2, Trash2, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/contexts/AuthContext";
@@ -19,11 +19,14 @@ export default function MemberEventsPage() {
       try {
         const querySnapshot = await getDocs(collection(db, "events"));
         if (!querySnapshot.empty) {
-          const eventsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ConnectEvent));
+          const loadedEvents = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ConnectEvent));
+          setEvents(loadedEvents);
+        } else {
           setEvents(eventsData);
         }
       } catch (error) {
         console.error("Error fetching events:", error);
+        setEvents(eventsData);
       } finally {
         setLoading(false);
       }
@@ -39,6 +42,12 @@ export default function MemberEventsPage() {
       try {
         await deleteDoc(doc(db, "events", id));
         setEvents(events.filter(e => e.id !== id));
+        
+        await fetch("/api/admin/revalidate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paths: ["/events", "/"] }),
+        });
       } catch (error) {
         console.error("Error deleting event:", error);
         alert("Failed to delete event.");
@@ -53,6 +62,11 @@ export default function MemberEventsPage() {
         isClosed: newClosed,
       });
       setEvents(events.map(e => e.id === id ? { ...e, isClosed: newClosed } : e));
+      await fetch("/api/admin/revalidate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paths: ["/events", "/"] }),
+      });
     } catch (error) {
       console.error("Error toggling event registration status:", error);
       alert("Failed to update registration status.");
@@ -123,6 +137,21 @@ export default function MemberEventsPage() {
                         <span className={cn("w-1.5 h-1.5 rounded-full", event.isClosed ? "bg-red-400" : "bg-emerald-400 animate-pulse")} />
                         {event.isClosed ? "Closed" : "Open"}
                       </button>
+                      <span
+                        className={cn(
+                          "px-2.5 py-1 rounded-full text-[10px] font-bold border uppercase tracking-wider flex items-center gap-1",
+                          event.hidden
+                            ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                            : "bg-blue-500/15 text-blue-400 border-blue-500/30"
+                        )}
+                      >
+                        {event.hidden ? (
+                          <EyeOff className="w-3 h-3 text-amber-400" />
+                        ) : (
+                          <Eye className="w-3 h-3 text-blue-400" />
+                        )}
+                        <span>{event.hidden ? "Hidden" : "Public"}</span>
+                      </span>
                     </div>
                     
                     <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity bg-white/5 p-1 rounded-xl border border-white/5">

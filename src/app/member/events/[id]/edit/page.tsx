@@ -32,6 +32,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
     highlights: [],
     certificates: false,
     isClosed: false,
+    hidden: false,
   });
 
   useEffect(() => {
@@ -44,6 +45,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
           setFormData({
             ...data,
             isClosed: Boolean(data.isClosed),
+            hidden: Boolean(data.hidden),
           });
         } else {
           alert("Event not found");
@@ -70,6 +72,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
       await updateDoc(doc(db, "events", id), {
         ...formData,
         isClosed: Boolean(formData.isClosed),
+        hidden: Boolean(formData.hidden),
       });
       router.push("/member/events");
     } catch (error) {
@@ -421,6 +424,30 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
                       <Lock className="w-3.5 h-3.5 text-red-400" />
                       Closed
                     </button>
+                  </div>
+                </div>
+
+                {/* Event Visibility Badge (Read-only for members) */}
+                <div className="p-3.5 sm:p-4 rounded-xl border border-white/10 bg-white/[0.02]">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-white">
+                        <span>Public Visibility</span>
+                        <span className={cn(
+                          "px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border",
+                          formData.hidden
+                            ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                            : "bg-blue-500/15 text-blue-400 border-blue-500/30"
+                        )}>
+                          {formData.hidden ? "Hidden" : "Public"}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-white/50 mt-0.5">
+                        {formData.hidden
+                          ? "Hidden from public website. Visibility can only be changed by an Administrator."
+                          : "Visible on public website. Visibility can only be changed by an Administrator."}
+                      </p>
+                    </div>
                   </div>
                 </div>
 

@@ -161,7 +161,7 @@ export async function buildContext(): Promise<BuiltAIContext> {
     fetchCollectionDocs<{ name?: string; description?: string }>("domains", LIMITS.domains),
   ]);
 
-  const events = liveEvents.length > 0 ? liveEvents : eventsData;
+  const events = (liveEvents.length > 0 ? liveEvents : eventsData).filter((e) => !e.hidden);
   const projects = liveProjects.length > 0 ? liveProjects : projectsData;
 
   const upcomingEvents = events

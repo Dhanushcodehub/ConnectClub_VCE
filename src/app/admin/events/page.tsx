@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { collection, getDocs, doc, deleteDoc, updateDoc } from "firebase/firestore";
+import { collection, getDocs, doc, deleteDoc, updateDoc, setDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
-import { ConnectEvent } from "@/lib/data/events";
-import { Plus, Edit2, Trash2 } from "lucide-react";
+import { ConnectEvent, eventsData } from "@/lib/data/events";
+import { Plus, Edit2, Trash2, Eye, EyeOff, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/contexts/AuthContext";
@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/contexts/AuthContext";
 export default function AdminEventsPage() {
   const [events, setEvents] = useState<ConnectEvent[]>([]);
   const [loading, setLoading] = useState(true);
+  const [updatingVisibilityId, setUpdatingVisibilityId] = useState<string | null>(null);
   const { user } = useAuth();
 
   useEffect(() => {
@@ -19,11 +20,14 @@ export default function AdminEventsPage() {
       try {
         const querySnapshot = await getDocs(collection(db, "events"));
         if (!querySnapshot.empty) {
-          const eventsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ConnectEvent));
+          const loadedEvents = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ConnectEvent));
+          setEvents(loadedEvents);
+        } else {
           setEvents(eventsData);
         }
       } catch (error) {
         console.error("Error fetching events:", error);
+        setEvents(eventsData);
       } finally {
         setLoading(false);
       }
@@ -68,6 +72,52 @@ export default function AdminEventsPage() {
     } catch (error) {
       console.error("Error toggling event registration status:", error);
       alert("Failed to update registration status.");
+    }
+  };
+
+  const handleToggleVisibility = async (id: string, currentHidden: boolean | undefined) => {
+    const newHidden = !currentHidden;
+    setUpdatingVisibilityId(id);
+    try {
+      const token = await user?.getIdToken();
+      let apiSuccess = false;
+      try {
+        const res = await fetch("/api/admin/events/visibility", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token && { Authorization: `Bearer ${token}` }),
+          },
+          body: JSON.stringify({ id, hidden: newHidden }),
+        });
+        if (res.ok) {
+          apiSuccess = true;
+        }
+      } catch {
+        apiSuccess = false;
+      }
+
+      if (!apiSuccess) {
+        const eventToUpdate = events.find(e => e.id === id);
+        const docRef = doc(db, "events", id);
+        if (eventToUpdate) {
+          await setDoc(docRef, { ...eventToUpdate, hidden: newHidden }, { merge: true });
+        } else {
+          await updateDoc(docRef, { hidden: newHidden });
+        }
+        await fetch("/api/admin/revalidate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paths: ["/events", "/", `/events/${id}`] }),
+        });
+      }
+
+      setEvents(events.map(e => e.id === id ? { ...e, hidden: newHidden } : e));
+    } catch (error) {
+      console.error("Error toggling event visibility:", error);
+      alert("Failed to update event visibility.");
+    } finally {
+      setUpdatingVisibilityId(null);
     }
   };
 
@@ -134,6 +184,26 @@ export default function AdminEventsPage() {
                       >
                         <span className={cn("w-1.5 h-1.5 rounded-full", event.isClosed ? "bg-red-400" : "bg-emerald-400 animate-pulse")} />
                         {event.isClosed ? "Closed" : "Open"}
+                      </button>
+                      <button
+                        onClick={() => handleToggleVisibility(event.id, event.hidden)}
+                        disabled={updatingVisibilityId === event.id}
+                        title={event.hidden ? "Click to Show on Public Website" : "Click to Hide from Public Website"}
+                        className={cn(
+                          "px-2.5 py-1 rounded-full text-[10px] font-bold border uppercase tracking-wider transition-all flex items-center gap-1 hover:scale-105 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed",
+                          event.hidden
+                            ? "bg-amber-500/15 text-amber-400 border-amber-500/30 hover:bg-amber-500/25"
+                            : "bg-blue-500/15 text-blue-400 border-blue-500/30 hover:bg-blue-500/25"
+                        )}
+                      >
+                        {updatingVisibilityId === event.id ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : event.hidden ? (
+                          <EyeOff className="w-3 h-3 text-amber-400" />
+                        ) : (
+                          <Eye className="w-3 h-3 text-blue-400" />
+                        )}
+                        <span>{event.hidden ? "Hidden" : "Public"}</span>
                       </button>
                     </div>
                     

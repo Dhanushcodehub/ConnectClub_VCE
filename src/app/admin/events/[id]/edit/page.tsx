@@ -4,7 +4,7 @@ import { useState, useEffect, use } from "react";
 import { useRouter } from "next/navigation";
 import { doc, getDoc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase/config";
-import { ArrowLeft, Save, Loader2, Plus, Trash2, Lock, Unlock } from "lucide-react";
+import { ArrowLeft, Save, Loader2, Plus, Trash2, Lock, Unlock, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import ImageUploader from "@/components/ImageUploader";
 import MediaUploader from "@/components/MediaUploader";
@@ -33,6 +33,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
     highlights: [],
     certificates: false,
     isClosed: false,
+    hidden: false,
   });
 
   useEffect(() => {
@@ -45,6 +46,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
           setFormData({
             ...data,
             isClosed: Boolean(data.isClosed),
+            hidden: Boolean(data.hidden),
           });
         } else {
           alert("Event not found");
@@ -71,6 +73,7 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
       await updateDoc(doc(db, "events", id), {
         ...formData,
         isClosed: Boolean(formData.isClosed),
+        hidden: Boolean(formData.hidden),
       });
 
       // Instantly revalidate the public cache so users see the changes
@@ -462,6 +465,78 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
                     >
                       <Lock className="w-3.5 h-3.5 text-red-400" />
                       Closed
+                    </button>
+                  </div>
+                </div>
+
+                {/* Event Visibility Switch */}
+                <div className="p-3.5 sm:p-4 rounded-xl border border-white/10 bg-white/[0.02] space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold text-white">
+                        <span>Public Visibility</span>
+                        <span className={cn(
+                          "px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border",
+                          formData.hidden
+                            ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                            : "bg-blue-500/15 text-blue-400 border-blue-500/30"
+                        )}>
+                          {formData.hidden ? "Hidden" : "Public"}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-white/50 mt-0.5">
+                        {formData.hidden
+                          ? "Hidden from public website. Accessible and manageable only via Admin Panel."
+                          : "Visible on public website, event listings, and homepage."}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={!formData.hidden}
+                      onClick={() => setFormData({ ...formData, hidden: !formData.hidden })}
+                      className={cn(
+                        "relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary/50",
+                        !formData.hidden ? "bg-blue-600" : "bg-white/20"
+                      )}
+                      title={formData.hidden ? "Click to show on public website" : "Click to hide from public website"}
+                    >
+                      <span
+                        className={cn(
+                          "pointer-events-none inline-block h-6 w-6 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out",
+                          !formData.hidden ? "translate-x-5" : "translate-x-0"
+                        )}
+                      />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, hidden: false })}
+                      className={cn(
+                        "py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 border",
+                        !formData.hidden
+                          ? "bg-blue-500/20 text-blue-300 border-blue-500/40 shadow-sm"
+                          : "bg-white/[0.03] text-white/50 border-white/5 hover:bg-white/[0.06] hover:text-white"
+                      )}
+                    >
+                      <Eye className="w-3.5 h-3.5 text-blue-400" />
+                      Public
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormData({ ...formData, hidden: true })}
+                      className={cn(
+                        "py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 border",
+                        formData.hidden
+                          ? "bg-amber-500/20 text-amber-300 border-amber-500/40 shadow-sm"
+                          : "bg-white/[0.03] text-white/50 border-white/5 hover:bg-white/[0.06] hover:text-white"
+                      )}
+                    >
+                      <EyeOff className="w-3.5 h-3.5 text-amber-400" />
+                      Hidden
                     </button>
                   </div>
                 </div>

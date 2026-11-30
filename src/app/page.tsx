@@ -6,6 +6,7 @@ import { FeaturedEvent } from "@/components/home/FeaturedEvent";
 import { InstagramBanner } from "@/components/home/InstagramBanner";
 import { WhyConnect } from "@/components/home/WhyConnect";
 import { CTA } from "@/components/home/CTA";
+import { getEvents } from "@/lib/firebase/api";
 
 export const metadata: Metadata = {
   title: "Connect Club | Vardhaman College of Engineering",
@@ -22,7 +23,10 @@ export const metadata: Metadata = {
   },
 };
 
-export default function Home() {
+export default async function Home() {
+  const events = await getEvents();
+  const featuredEvent = events.find((e) => e.status === "Upcoming") || events[0] || null;
+
   return (
     <>
       {/* WebSite JSON-LD for Google Sitelinks Search Box */}
@@ -54,7 +58,7 @@ export default function Home() {
         <div className="absolute inset-0 bg-grid-pattern pointer-events-none z-0" />
         <StickyStats />
         <Mission />
-        <FeaturedEvent />
+        <FeaturedEvent event={featuredEvent} />
         <InstagramBanner />
         <WhyConnect />
         <CTA />

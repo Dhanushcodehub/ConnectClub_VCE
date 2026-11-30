@@ -29,6 +29,7 @@ export default function CreateEventPage() {
     highlights: [],
     certificates: false,
     isClosed: false,
+    hidden: false,
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
