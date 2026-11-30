@@ -43,7 +43,7 @@
         position: absolute;
         inset: 0;
         pointer-events: none;
-        background: radial-gradient(ellipse at center, transparent 45%, rgba(5, 1, 12, 0.55) 100%);
+        background: radial-gradient(ellipse at center, transparent 48%, rgba(5, 1, 12, 0.5) 100%);
       }
 
       .topbar {
@@ -89,21 +89,33 @@
         width: 6px;
         height: 6px;
         border-radius: 999px;
-        background: #34d399;
-        box-shadow: 0 0 8px #34d399;
+        background: #f43f5e;
+        box-shadow: 0 0 8px #f43f5e;
+        transition: background 0.2s ease, box-shadow 0.2s ease;
       }
 
+      /* Launch area — hidden until the clip finishes */
       .bottom {
         position: absolute;
         inset-inline: 0;
         bottom: 0;
-        padding: 24px 20px 28px;
+        padding: 40px 20px 48px;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 14px;
+        gap: 18px;
         z-index: 20;
-        background: linear-gradient(to top, rgba(5, 1, 12, 0.92), rgba(5, 1, 12, 0));
+        background: linear-gradient(to top, rgba(5, 1, 12, 0.94), rgba(5, 1, 12, 0));
+        opacity: 0;
+        transform: translateY(24px);
+        pointer-events: none;
+        transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      body.ready .bottom {
+        opacity: 1;
+        transform: translateY(0);
+        pointer-events: auto;
       }
 
       .launch {
@@ -111,57 +123,85 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 12px;
-        padding: 18px 44px;
-        border-radius: 10px;
-        border: 1px solid rgba(168, 85, 247, 0.85);
-        background: linear-gradient(135deg, rgba(10, 4, 28, 0.96), rgba(30, 12, 60, 0.96) 50%, rgba(10, 4, 28, 0.96));
-        box-shadow: 0 0 22px rgba(168, 85, 247, 0.55), inset 0 0 20px rgba(90, 30, 180, 0.25);
+        gap: 16px;
+        min-width: min(520px, 88vw);
+        padding: 26px 64px;
+        border-radius: 16px;
+        border: 1px solid rgba(216, 180, 254, 0.75);
+        background: linear-gradient(135deg, #6d28d9 0%, #a855f7 48%, #7c3aed 100%);
+        box-shadow: 0 24px 70px -18px rgba(168, 85, 247, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.06) inset,
+          0 1px 0 rgba(255, 255, 255, 0.25) inset;
         color: #fff;
-        font: 700 13px/1 ui-monospace, "Courier New", monospace;
-        letter-spacing: 0.18em;
+        font: 800 clamp(15px, 1.6vw, 20px) / 1 ui-monospace, "Courier New", monospace;
+        letter-spacing: 0.2em;
         text-transform: uppercase;
         text-decoration: none;
         cursor: pointer;
         overflow: hidden;
-        transition: box-shadow 0.25s ease, transform 0.12s ease;
+        transition: transform 0.18s ease, box-shadow 0.25s ease, filter 0.25s ease;
       }
 
       .launch:hover {
-        box-shadow: 0 0 32px rgba(168, 85, 247, 0.8), inset 0 0 24px rgba(120, 45, 220, 0.35);
+        transform: translateY(-2px) scale(1.02);
+        box-shadow: 0 30px 90px -16px rgba(192, 132, 252, 1), 0 0 0 1px rgba(255, 255, 255, 0.12) inset,
+          0 1px 0 rgba(255, 255, 255, 0.35) inset;
+        filter: saturate(1.1);
       }
 
       .launch:active {
-        transform: scale(0.98);
+        transform: translateY(0) scale(0.99);
+      }
+
+      .launch:focus-visible {
+        outline: 3px solid rgba(233, 213, 255, 0.9);
+        outline-offset: 4px;
+      }
+
+      .launch svg {
+        flex: 0 0 auto;
+      }
+
+      .launch .arrow {
+        transition: transform 0.2s ease;
+      }
+
+      .launch:hover .arrow {
+        transform: translateX(4px);
       }
 
       .launch::after {
         content: "";
         position: absolute;
         inset: 0;
-        width: 40%;
-        transform: translateX(-120%) skewX(-12deg);
-        background: linear-gradient(90deg, transparent, rgba(216, 180, 254, 0.18), transparent);
-        animation: sweep 2.8s ease-in-out infinite;
+        width: 35%;
+        transform: translateX(-140%) skewX(-14deg);
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+        animation: sweep 3s ease-in-out infinite;
         pointer-events: none;
       }
 
       @keyframes sweep {
         0% {
-          transform: translateX(-120%) skewX(-12deg);
+          transform: translateX(-140%) skewX(-14deg);
         }
-        60%,
+        55%,
         100% {
-          transform: translateX(280%) skewX(-12deg);
+          transform: translateX(320%) skewX(-14deg);
         }
       }
 
       .hint {
         margin: 0;
-        font-size: 11px;
-        letter-spacing: 0.16em;
+        font-size: 12px;
+        letter-spacing: 0.2em;
         text-transform: uppercase;
-        color: rgba(255, 255, 255, 0.4);
+        color: rgba(255, 255, 255, 0.5);
+        text-align: center;
+      }
+
+      .hint strong {
+        color: rgba(233, 213, 255, 0.9);
+        font-weight: 700;
       }
 
       .progress {
@@ -171,6 +211,11 @@
         height: 3px;
         background: rgba(255, 255, 255, 0.1);
         z-index: 30;
+        transition: opacity 0.4s ease;
+      }
+
+      body.ready .progress {
+        opacity: 0;
       }
 
       .progress > span {
@@ -183,10 +228,15 @@
       }
 
       @media (max-width: 640px) {
+        .bottom {
+          padding: 28px 16px 36px;
+          gap: 14px;
+        }
         .launch {
-          padding: 16px 28px;
-          font-size: 11px;
+          min-width: 90vw;
+          padding: 22px 20px;
           letter-spacing: 0.14em;
+          gap: 12px;
         }
         .chip span.label {
           display: none;
@@ -196,6 +246,10 @@
       @media (prefers-reduced-motion: reduce) {
         .launch::after {
           animation: none;
+        }
+        .bottom,
+        .launch {
+          transition: none;
         }
       }
     </style>
@@ -217,8 +271,20 @@
       </div>
 
       <div class="bottom">
-        <a class="launch" id="launch" href="https://connectclubvce.tech/">Launch Website →</a>
-        <p class="hint">Connect Club · Vardhaman College of Engineering</p>
+        <a class="launch" id="launch" href="https://connectclubvce.tech/">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" />
+            <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" />
+            <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" />
+            <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
+          </svg>
+          Launch Website
+          <svg class="arrow" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14" />
+            <path d="m12 5 7 7-7 7" />
+          </svg>
+        </a>
+        <p class="hint">Press <strong>Enter</strong> or click the button to enter the site</p>
       </div>
 
       <div class="progress"><span id="bar"></span></div>
@@ -232,6 +298,7 @@
         var skip = document.getElementById("skip");
         var sound = document.getElementById("sound");
         var soundLabel = sound.querySelector(".label");
+        var dot = sound.querySelector(".dot");
         var bar = document.getElementById("bar");
         var redirected = false;
 
@@ -244,6 +311,19 @@
           window.location.replace(OFFICIAL_URL);
         }
 
+        // The launch button is the only thing that enters the site on its own:
+        // when the clip ends we just stop on the last frame and reveal it.
+        function revealLaunch() {
+          if (video && !video.paused) video.pause();
+          bar.style.width = "100%";
+          document.body.classList.add("ready");
+          window.setTimeout(function () {
+            try {
+              launch.focus({ preventScroll: true });
+            } catch (e) {}
+          }, 250);
+        }
+
         launch.addEventListener("click", function (event) {
           event.preventDefault();
           go();
@@ -254,34 +334,40 @@
           go();
         });
 
-        video.addEventListener("ended", go);
+        video.addEventListener("ended", revealLaunch);
 
-        // If the clip cannot play (blocked autoplay, codec/missing file), keep
-        // the page usable: the Launch button is always visible.
+        // If the clip cannot play (blocked autoplay, codec/missing file), do not
+        // strand the visitor on a black screen — offer the launch button.
         video.addEventListener("error", function () {
           video.style.display = "none";
+          revealLaunch();
         });
 
         video.addEventListener("timeupdate", function () {
-          if (!video.duration) return;
+          if (!video.duration || document.body.classList.contains("ready")) return;
           bar.style.width = Math.min(100, (video.currentTime / video.duration) * 100) + "%";
+        });
+
+        document.addEventListener("keydown", function (event) {
+          if ((event.key === "Enter" || event.key === " ") && document.body.classList.contains("ready")) {
+            event.preventDefault();
+            go();
+          }
         });
 
         sound.addEventListener("click", function () {
           video.muted = !video.muted;
           soundLabel.textContent = video.muted ? "Sound Off" : "Sound On";
-          sound.querySelector(".dot").style.background = video.muted ? "#f43f5e" : "#34d399";
-          sound.querySelector(".dot").style.boxShadow = video.muted
-            ? "0 0 8px #f43f5e"
-            : "0 0 8px #34d399";
+          dot.style.background = video.muted ? "#f43f5e" : "#34d399";
+          dot.style.boxShadow = video.muted ? "0 0 8px #f43f5e" : "0 0 8px #34d399";
           if (!video.muted) video.play().catch(function () {});
         });
 
-        // Autoplay is allowed while muted; retry once in case it was deferred.
+        // Autoplay only works while muted; if it is refused, reveal the button.
         var playAttempt = video.play();
         if (playAttempt && playAttempt.catch) {
           playAttempt.catch(function () {
-            /* Launch button + Skip still work */
+            revealLaunch();
           });
         }
       })();
