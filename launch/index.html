@@ -26,10 +26,19 @@
       .stage {
         position: fixed;
         inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
+        overflow: hidden;
         background: #05010c;
+      }
+
+      /* The 16:9 video frame always covers the viewport, so the launch button can
+         be placed in the video's own glass card slot with percentage geometry. */
+      .frame {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: max(100vw, calc(100vh * (16 / 9)));
+        height: max(100vh, calc(100vw * (9 / 16)));
       }
 
       video {
@@ -43,7 +52,7 @@
         position: absolute;
         inset: 0;
         pointer-events: none;
-        background: radial-gradient(ellipse at center, transparent 48%, rgba(5, 1, 12, 0.5) 100%);
+        background: radial-gradient(ellipse at center, transparent 50%, rgba(5, 1, 12, 0.45) 100%);
       }
 
       .topbar {
@@ -55,7 +64,7 @@
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        z-index: 20;
+        z-index: 30;
       }
 
       .chip {
@@ -94,27 +103,21 @@
         transition: background 0.2s ease, box-shadow 0.2s ease;
       }
 
-      /* Launch area — hidden until the clip finishes */
-      .bottom {
+      /* Slot sits exactly over the glass card in the clip's final frame */
+      .slot {
         position: absolute;
-        inset-inline: 0;
-        bottom: 0;
-        padding: 40px 20px 48px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 18px;
+        top: 74%;
+        left: 16%;
+        width: 68%;
+        height: 17%;
         z-index: 20;
-        background: linear-gradient(to top, rgba(5, 1, 12, 0.94), rgba(5, 1, 12, 0));
-        opacity: 0;
-        transform: translateY(24px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
         pointer-events: none;
-        transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
       }
 
-      body.ready .bottom {
-        opacity: 1;
-        transform: translateY(0);
+      body.ready .slot {
         pointer-events: auto;
       }
 
@@ -123,42 +126,51 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 16px;
-        min-width: min(520px, 88vw);
-        padding: 26px 64px;
-        border-radius: 16px;
-        border: 1px solid rgba(216, 180, 254, 0.75);
+        gap: clamp(10px, 1.2vw, 22px);
+        width: 100%;
+        height: 100%;
+        border-radius: clamp(10px, 1vw, 18px);
+        border: 1px solid rgba(216, 180, 254, 0.8);
         background: linear-gradient(135deg, #6d28d9 0%, #a855f7 48%, #7c3aed 100%);
-        box-shadow: 0 24px 70px -18px rgba(168, 85, 247, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.06) inset,
-          0 1px 0 rgba(255, 255, 255, 0.25) inset;
+        box-shadow: 0 26px 80px -18px rgba(168, 85, 247, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.06) inset,
+          0 2px 0 rgba(255, 255, 255, 0.28) inset;
         color: #fff;
-        font: 800 clamp(15px, 1.6vw, 20px) / 1 ui-monospace, "Courier New", monospace;
-        letter-spacing: 0.2em;
+        font: 800 clamp(15px, 2.2vw, 40px) / 1 ui-monospace, "Courier New", monospace;
+        letter-spacing: clamp(0.1em, 0.9vw, 0.22em);
         text-transform: uppercase;
         text-decoration: none;
         cursor: pointer;
         overflow: hidden;
-        transition: transform 0.18s ease, box-shadow 0.25s ease, filter 0.25s ease;
+        opacity: 0;
+        transform: translateY(20px);
+        transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+          box-shadow 0.25s ease, filter 0.25s ease;
+      }
+
+      body.ready .launch {
+        opacity: 1;
+        transform: translateY(0);
       }
 
       .launch:hover {
-        transform: translateY(-2px) scale(1.02);
-        box-shadow: 0 30px 90px -16px rgba(192, 132, 252, 1), 0 0 0 1px rgba(255, 255, 255, 0.12) inset,
-          0 1px 0 rgba(255, 255, 255, 0.35) inset;
-        filter: saturate(1.1);
+        box-shadow: 0 32px 100px -16px rgba(192, 132, 252, 1), 0 0 0 1px rgba(255, 255, 255, 0.14) inset,
+          0 2px 0 rgba(255, 255, 255, 0.4) inset;
+        filter: saturate(1.12) brightness(1.05);
       }
 
       .launch:active {
-        transform: translateY(0) scale(0.99);
+        transform: translateY(1px) scale(0.995);
       }
 
       .launch:focus-visible {
-        outline: 3px solid rgba(233, 213, 255, 0.9);
-        outline-offset: 4px;
+        outline: 3px solid rgba(233, 213, 255, 0.95);
+        outline-offset: 5px;
       }
 
       .launch svg {
         flex: 0 0 auto;
+        width: clamp(18px, 2vw, 40px);
+        height: clamp(18px, 2vw, 40px);
       }
 
       .launch .arrow {
@@ -166,16 +178,16 @@
       }
 
       .launch:hover .arrow {
-        transform: translateX(4px);
+        transform: translateX(6px);
       }
 
       .launch::after {
         content: "";
         position: absolute;
         inset: 0;
-        width: 35%;
+        width: 32%;
         transform: translateX(-140%) skewX(-14deg);
-        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.38), transparent);
         animation: sweep 3s ease-in-out infinite;
         pointer-events: none;
       }
@@ -186,21 +198,31 @@
         }
         55%,
         100% {
-          transform: translateX(320%) skewX(-14deg);
+          transform: translateX(330%) skewX(-14deg);
         }
       }
 
       .hint {
+        position: absolute;
+        inset-inline: 0;
+        bottom: 18px;
         margin: 0;
-        font-size: 12px;
+        z-index: 20;
+        text-align: center;
+        font-size: clamp(10px, 0.9vw, 14px);
         letter-spacing: 0.2em;
         text-transform: uppercase;
-        color: rgba(255, 255, 255, 0.5);
-        text-align: center;
+        color: rgba(255, 255, 255, 0.55);
+        opacity: 0;
+        transition: opacity 0.6s ease 0.15s;
+      }
+
+      body.ready .hint {
+        opacity: 1;
       }
 
       .hint strong {
-        color: rgba(233, 213, 255, 0.9);
+        color: rgba(233, 213, 255, 0.95);
         font-weight: 700;
       }
 
@@ -227,16 +249,25 @@
         transition: width 0.15s linear;
       }
 
-      @media (max-width: 640px) {
-        .bottom {
-          padding: 28px 16px 36px;
-          gap: 14px;
+      /* Portrait / small screens: the 16:9 frame overflows, so anchor the button
+         to the viewport instead of the frame. */
+      @media (max-width: 820px), (max-aspect-ratio: 1/1) {
+        .slot {
+          top: auto;
+          bottom: 10%;
+          left: 50%;
+          width: 88vw;
+          height: auto;
+          transform: translateX(-50%);
         }
         .launch {
-          min-width: 90vw;
-          padding: 22px 20px;
+          height: auto;
+          padding: 24px 18px;
+          font-size: clamp(14px, 4.2vw, 20px);
           letter-spacing: 0.14em;
-          gap: 12px;
+        }
+        .hint {
+          display: none;
         }
         .chip span.label {
           display: none;
@@ -247,8 +278,8 @@
         .launch::after {
           animation: none;
         }
-        .bottom,
-        .launch {
+        .launch,
+        .hint {
           transition: none;
         }
       }
@@ -256,7 +287,26 @@
   </head>
   <body>
     <main class="stage">
-      <video id="intro" src="./launch3.mp4" autoplay playsinline muted preload="auto"></video>
+      <div class="frame">
+        <video id="intro" src="./launch3.mp4" autoplay playsinline muted preload="auto"></video>
+
+        <div class="slot">
+          <a class="launch" id="launch" href="https://connectclubvce.tech/">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" />
+              <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" />
+              <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" />
+              <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
+            </svg>
+            <span>Launch Website</span>
+            <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14" />
+              <path d="m12 5 7 7-7 7" />
+            </svg>
+          </a>
+        </div>
+      </div>
+
       <div class="vignette"></div>
 
       <div class="topbar">
@@ -270,22 +320,7 @@
         </a>
       </div>
 
-      <div class="bottom">
-        <a class="launch" id="launch" href="https://connectclubvce.tech/">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" />
-            <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" />
-            <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" />
-            <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
-          </svg>
-          Launch Website
-          <svg class="arrow" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M5 12h14" />
-            <path d="m12 5 7 7-7 7" />
-          </svg>
-        </a>
-        <p class="hint">Press <strong>Enter</strong> or click the button to enter the site</p>
-      </div>
+      <p class="hint">Press <strong>Enter</strong> or click the button to enter the site</p>
 
       <div class="progress"><span id="bar"></span></div>
     </main>
@@ -301,6 +336,7 @@
         var dot = sound.querySelector(".dot");
         var bar = document.getElementById("bar");
         var redirected = false;
+        var started = false;
 
         function go() {
           if (redirected) return;
@@ -334,12 +370,11 @@
           go();
         });
 
-        video.addEventListener("ended", revealLaunch);
-
-        var started = false;
         video.addEventListener("playing", function () {
           started = true;
         });
+
+        video.addEventListener("ended", revealLaunch);
 
         // If the clip cannot play (blocked autoplay, codec/missing file), do not
         // strand the visitor on a black screen — offer the launch button.
