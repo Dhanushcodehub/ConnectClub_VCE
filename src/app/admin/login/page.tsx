@@ -5,9 +5,11 @@ import { sendPasswordResetEmail, signInWithEmailAndPassword, signOut, User } fro
 import { auth, db } from "@/lib/firebase/config";
 import { collection, addDoc } from "firebase/firestore";
 import { useRouter } from "next/navigation";
-import { Loader2, Lock, ShieldCheck, ArrowRight, Activity, Terminal } from "lucide-react";
+import { Loader2, Lock, ShieldCheck, ArrowRight, ArrowLeft, Terminal, ShieldAlert, KeyRound, CheckCircle2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { getFirebaseErrorMessage } from "@/lib/utils";
+import Link from "next/link";
+import AuthPasswordInput from "@/components/auth/AuthPasswordInput";
 
 export default function AdminLoginPage() {
   const [email, setEmail] = useState("");
@@ -17,7 +19,7 @@ export default function AdminLoginPage() {
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState("");
   const [recoveryMessage, setRecoveryMessage] = useState("");
-  
+
   const [requires2FA, setRequires2FA] = useState(false);
   const [totpCode, setTotpCode] = useState("");
   const [otpValues, setOtpValues] = useState(["", "", "", "", "", ""]);
@@ -31,7 +33,7 @@ export default function AdminLoginPage() {
         uid: user.uid,
         email: user.email,
         timestamp: new Date().toISOString(),
-        userAgent: navigator.userAgent
+        userAgent: navigator.userAgent,
       });
     } catch (e) {
       console.error("Failed to log history", e);
@@ -44,7 +46,7 @@ export default function AdminLoginPage() {
     setLoading(true);
 
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
+      const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
       const user = userCredential.user;
       const idToken = await user.getIdToken(true);
 
@@ -71,7 +73,7 @@ export default function AdminLoginPage() {
       }
       await logLoginHistory(user);
       router.push("/admin");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
       setError(getFirebaseErrorMessage(err));
       setLoading(false);
@@ -85,10 +87,16 @@ export default function AdminLoginPage() {
     setLoading(true);
 
     try {
-      await sendPasswordResetEmail(auth, recoveryEmail.trim().toLowerCase());
-      setRecoveryMessage("If this account is registered, a password-reset email has been sent.");
+      const targetEmail = (recoveryEmail || email).trim().toLowerCase();
+      if (!targetEmail) {
+        setError("Please enter your admin email address.");
+        setLoading(false);
+        return;
+      }
+      await sendPasswordResetEmail(auth, targetEmail);
+      setRecoveryMessage("If this account is registered, a password-reset email has been sent. Check your inbox.");
       setRecoveryEmail("");
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error(err);
       setError(getFirebaseErrorMessage(err));
     } finally {
@@ -138,6 +146,7 @@ export default function AdminLoginPage() {
     setTotpCode("");
     setOtpValues(["", "", "", "", "", ""]);
     setTempUser(null);
+    setError("");
   };
 
   const handleOtpChange = (index: number, value: string) => {
@@ -186,249 +195,359 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#0c0c0e]">
-      {/* Left Side - Branding (Hidden on mobile) */}
-      <div className="hidden lg:flex w-1/2 relative flex-col items-center pt-24 border-r border-white/5 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-purple-900/20" />
-        <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')] opacity-[0.03] mix-blend-overlay" />
-        
-        {/* Animated Orbs */}
-        <motion.div 
-          animate={{ scale: [1, 1.2, 1], opacity: [0.3, 0.5, 0.3] }} 
-          transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute top-1/4 -left-20 w-96 h-96 bg-primary/30 rounded-full blur-[128px]" 
-        />
-        <motion.div 
-          animate={{ scale: [1, 1.3, 1], opacity: [0.2, 0.4, 0.2] }} 
-          transition={{ duration: 10, repeat: Infinity, ease: "easeInOut", delay: 2 }}
-          className="absolute bottom-1/4 -right-20 w-96 h-96 bg-purple-500/20 rounded-full blur-[128px]" 
-        />
+    <div className="min-h-screen w-full bg-[#07080e] flex flex-col lg:flex-row relative overflow-hidden font-sans">
+      {/* Ambient background glows */}
+      <div className="absolute top-1/4 -right-24 w-80 sm:w-96 h-80 sm:h-96 bg-purple-600/10 rounded-full blur-[128px] pointer-events-none" />
+      <div className="absolute bottom-1/4 -left-24 w-80 sm:w-96 h-80 sm:h-96 bg-primary/20 rounded-full blur-[128px] pointer-events-none" />
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(168,85,247,0.1),rgba(255,255,255,0))] pointer-events-none" />
 
-        <div className="relative z-10 w-full max-w-xl px-12 flex-1 flex flex-col justify-start">
-          <div className="-mb-2 relative z-20 -ml-4 md:-ml-6">
-            <img src="/logo/logo-transparent.png" alt="Connect Club" className="h-32 md:h-48 w-auto object-contain object-left brightness-0 invert" />
-          </div>
+      {/* Left Side - Admin Branding (Desktop/Large screens) */}
+      <div className="hidden lg:flex lg:w-1/2 relative flex-col justify-between p-10 xl:p-14 2xl:p-16 border-r border-white/5 overflow-hidden">
+        <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-transparent to-purple-950/20 pointer-events-none" />
 
+        {/* Logo */}
+        <div className="relative z-10">
+          <Link href="/" className="inline-block focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl">
+            <img
+              src="/logo/logo-transparent.png"
+              alt="Connect Club"
+              className="h-20 xl:h-24 w-auto object-contain brightness-0 invert"
+            />
+          </Link>
+        </div>
+
+        {/* System Administration Messaging */}
+        <div className="relative z-10 max-w-lg my-auto py-8">
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 0.2 }}
-            className="max-w-lg mt-6"
+            transition={{ duration: 0.6 }}
           >
-            <div className="inline-flex items-center space-x-2 px-3 py-1 bg-white/5 border border-white/10 rounded-full text-xs font-medium text-white/70 mb-6">
-              <Activity className="w-3 h-3 text-primary" />
-              <span>Connect OS Administration</span>
+            <div className="inline-flex items-center space-x-2 px-3 py-1 bg-white/5 border border-white/10 rounded-full text-xs font-semibold text-white/80 mb-6 backdrop-blur-md">
+              <Terminal className="w-3.5 h-3.5 text-primary" />
+              <span className="tracking-wide">Connect OS Administration</span>
             </div>
-            <h1 className="text-5xl md:text-6xl font-black font-heading text-white leading-[1.1] tracking-tight mb-6 whitespace-pre-line">
-              Empowering the{"\n"}<span className="text-primary">Next Generation</span>{"\n"}of Innovators.
+
+            <h1 className="text-4xl xl:text-5xl 2xl:text-6xl font-black font-heading text-white leading-[1.12] tracking-tight mb-5">
+              Command Center{" "}
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary via-purple-300 to-indigo-400">
+                Security
+              </span>
             </h1>
-            <p className="text-lg text-white/50 leading-relaxed">
-              Securely access the Connect Club operating system to manage events, moderate projects, and oversee the community at Vardhaman College of Engineering.
+
+            <p className="text-base text-white/60 leading-relaxed max-w-md mb-8">
+              Authorized access point for executive administrators. Manage events, evaluate member submissions, dispatch notifications, and oversee database integrity.
             </p>
+
+            <div className="grid grid-cols-2 gap-3.5 pt-2">
+              <div className="flex items-center space-x-2.5 p-3 rounded-xl bg-white/[0.02] border border-white/5">
+                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span className="text-xs font-medium text-white/75 truncate">2FA Hardware/TOTP</span>
+              </div>
+              <div className="flex items-center space-x-2.5 p-3 rounded-xl bg-white/[0.02] border border-white/5">
+                <KeyRound className="w-4 h-4 text-primary shrink-0" />
+                <span className="text-xs font-medium text-white/75 truncate">Audit Logging & RBAC</span>
+              </div>
+            </div>
           </motion.div>
         </div>
 
-        <div className="relative z-10 w-full max-w-xl px-12 pb-12 shrink-0 mt-auto">
-          <div className="flex items-center space-x-4 text-sm text-white/40">
-            <ShieldCheck className="w-4 h-4 text-green-400" />
-            <span>24/7 Admin Access</span>
-          </div>
+        {/* Left Footer */}
+        <div className="relative z-10 flex items-center space-x-2 text-xs font-medium text-white/40">
+          <ShieldAlert className="w-3.5 h-3.5 text-emerald-400" />
+          <span>Encrypted Session • Vardhaman College of Engineering</span>
         </div>
       </div>
 
-      {/* Right Side - Login Form */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-8 relative min-h-screen overflow-y-auto">
-        <div className="absolute inset-0 lg:hidden bg-gradient-to-br from-primary/10 via-transparent to-purple-900/20" />
-        
-        <div className="w-full max-w-md relative z-10">
-          {/* Mobile Logo */}
-          <div className="lg:hidden flex items-center justify-center mb-12">
-            <img src="/logo/logo-transparent.png" alt="Connect Club" className="h-24 w-auto object-contain brightness-0 invert" />
+      {/* Right Side - Login / 2FA / Password Reset Card */}
+      <div className="w-full lg:w-1/2 flex items-center justify-center min-h-screen py-8 sm:py-12 md:py-16 px-4 sm:px-6 md:px-10 relative z-10">
+        <div className="w-full max-w-[420px] sm:max-w-[440px] md:max-w-[460px]">
+          {/* Mobile / Tablet Header with Brand Logo */}
+          <div className="lg:hidden flex flex-col items-center text-center mb-6 sm:mb-8">
+            <Link href="/" className="inline-block mb-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-xl">
+              <img
+                src="/logo/logo-transparent.png"
+                alt="Connect Club"
+                className="h-16 sm:h-20 w-auto object-contain brightness-0 invert"
+              />
+            </Link>
+            <div className="inline-flex items-center space-x-2 px-2.5 py-0.5 bg-primary/10 border border-primary/20 rounded-full text-[10px] font-bold text-primary uppercase tracking-widest mb-1.5">
+              <Terminal className="w-3 h-3" />
+              <span>Admin Portal</span>
+            </div>
           </div>
 
-          <AnimatePresence mode="wait">
-            {!requires2FA ? (
-              <motion.div 
-                key="login"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                className="bg-[#0c0c0e] border border-white/10 p-8 md:p-10 rounded-3xl shadow-2xl relative overflow-hidden group hover:border-white/20 transition-colors"
-              >
-                <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-primary to-transparent opacity-50 group-hover:opacity-100 transition-opacity" />
-                
-                <div className="mb-8">
-                  <h2 className="text-3xl font-black font-heading text-white mb-2">Admin Portal</h2>
-                  <p className="text-white/50 text-sm">Please authenticate to continue</p>
-                </div>
+          {/* Glassmorphic Auth Card */}
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4 }}
+            className="bg-[#0c0d15]/85 backdrop-blur-2xl border border-white/10 rounded-2xl sm:rounded-3xl p-6 sm:p-8 md:p-10 shadow-2xl relative overflow-hidden group hover:border-white/15 transition-all duration-300"
+          >
+            {/* Top accent line */}
+            <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-primary to-transparent opacity-60 group-hover:opacity-100 transition-opacity" />
 
-                {error && (
-                  <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-sm font-medium flex items-center">
-                    <ShieldCheck className="w-4 h-4 mr-2 shrink-0" />
-                    {error}
-                  </motion.div>
-                )}
-
-                <form onSubmit={handleLogin} className="space-y-5">
-                  <div className="space-y-2 relative">
-                    <label className="text-xs font-bold uppercase tracking-wider text-white/40 ml-1">Email Address</label>
-                    <div className="relative group/input">
-                      <input
-                        type="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className="w-full bg-black/50 border border-white/10 rounded-2xl px-5 py-4 text-white placeholder-white/20 focus:outline-none focus:border-primary focus:bg-white/5 transition-all"
-                        placeholder="admin@connectclub.com"
-                      />
-                    </div>
-                  </div>
-                  
-                  <div className="space-y-2 relative">
-                    <label className="text-xs font-bold uppercase tracking-wider text-white/40 ml-1">Password</label>
-                    <div className="relative group/input">
-                      <input
-                        type="password"
-                        required
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        className="w-full bg-black/50 border border-white/10 rounded-2xl px-5 py-4 text-white placeholder-white/20 focus:outline-none focus:border-primary focus:bg-white/5 transition-all"
-                        placeholder="••••••••••••"
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full bg-white text-black hover:bg-white/90 font-bold py-4 px-4 rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center mt-8 group/btn"
+            <AnimatePresence mode="wait">
+              {!requires2FA ? (
+                !recoveryOpen ? (
+                  <motion.div
+                    key="login-view"
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 10 }}
+                    transition={{ duration: 0.2 }}
                   >
-                    {loading ? (
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                    ) : (
-                      <>
-                        Authenticate 
-                        <ArrowRight className="w-5 h-5 ml-2 group-hover/btn:translate-x-1 transition-transform" />
-                      </>
+                    <div className="mb-6 sm:mb-8">
+                      <h2 className="text-2xl sm:text-3xl font-black font-heading text-white tracking-tight mb-2">
+                        Admin Portal
+                      </h2>
+                      <p className="text-white/55 text-xs sm:text-sm font-normal">
+                        Authenticate with administrator credentials
+                      </p>
+                    </div>
+
+                    {error && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        className="mb-5 p-3.5 bg-red-500/10 border border-red-500/25 text-red-400 rounded-xl text-xs sm:text-sm font-medium flex items-start gap-2.5"
+                      >
+                        <ShieldAlert className="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
+                        <span className="flex-1 leading-snug">{error}</span>
+                      </motion.div>
                     )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRecoveryOpen(true);
-                      setError("");
-                      setRecoveryMessage("");
-                      setRecoveryEmail(email);
-                    }}
-                    className="w-full text-sm text-white/50 hover:text-primary transition-colors mt-4"
+
+                    <form onSubmit={handleLogin} className="space-y-4 sm:space-y-4.5">
+                      {/* Email Field */}
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="admin-email"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-white/50 ml-0.5"
+                        >
+                          Email Address
+                        </label>
+                        <input
+                          id="admin-email"
+                          type="email"
+                          required
+                          autoComplete="email"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          className="w-full bg-black/50 border border-white/10 rounded-xl sm:rounded-2xl px-4 sm:px-5 py-3 sm:py-3.5 text-white placeholder-white/20 text-sm font-medium focus:outline-none focus:border-primary focus:bg-white/[0.04] focus:ring-2 focus:ring-primary/40 transition-all duration-200"
+                          placeholder="admin@connectclubvce.in"
+                        />
+                      </div>
+
+                      {/* Password Field with Visibility Toggle */}
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="admin-password"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-white/50 ml-0.5"
+                        >
+                          Password
+                        </label>
+                        <AuthPasswordInput
+                          id="admin-password"
+                          autoComplete="current-password"
+                          value={password}
+                          onChange={(e) => setPassword(e.target.value)}
+                          placeholder="••••••••••••"
+                        />
+                        <div className="flex justify-end pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRecoveryOpen(true);
+                              setError("");
+                              setRecoveryMessage("");
+                              setRecoveryEmail(email);
+                            }}
+                            className="text-xs font-semibold text-purple-400 hover:text-purple-300 transition-colors focus:outline-none focus-visible:underline py-0.5 cursor-pointer"
+                          >
+                            Forgot Password?
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Submit Button */}
+                      <button
+                        type="submit"
+                        disabled={loading}
+                        className="w-full min-h-[46px] sm:min-h-[50px] bg-white text-black hover:bg-white/90 font-bold py-3 sm:py-3.5 px-5 rounded-xl sm:rounded-2xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center mt-5 shadow-[0_0_20px_rgba(255,255,255,0.2)] hover:shadow-[0_0_28px_rgba(255,255,255,0.35)] active:scale-[0.99] uppercase tracking-wider text-xs group/btn cursor-pointer"
+                      >
+                        {loading ? (
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                        ) : (
+                          <>
+                            <span>Authenticate</span>
+                            <ArrowRight className="w-4 h-4 ml-2 group-hover/btn:translate-x-1 transition-transform duration-200" />
+                          </>
+                        )}
+                      </button>
+                    </form>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="recovery-view"
+                    initial={{ opacity: 0, x: 10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -10 }}
+                    transition={{ duration: 0.2 }}
                   >
-                    Forgot your password?
-                  </button>
-                </form>
-                {recoveryOpen && (
-                  <div className="mt-6 pt-6 border-t border-white/10">
-                    <h3 className="text-white font-bold mb-2">Recover admin account</h3>
-                    <p className="text-white/50 text-xs mb-4">
-                      Enter your admin email and Firebase will send a secure reset link.
-                    </p>
-                    {recoveryMessage && (
-                      <div className="mb-4 p-3 bg-green-500/10 border border-green-500/20 text-green-400 rounded-xl text-xs">
-                        {recoveryMessage}
+                    <div className="mb-6 sm:mb-8">
+                      <div className="w-10 h-10 rounded-xl bg-primary/15 border border-primary/25 flex items-center justify-center text-primary mb-3">
+                        <KeyRound className="w-5 h-5" />
+                      </div>
+                      <h2 className="text-2xl sm:text-3xl font-black font-heading text-white tracking-tight mb-2">
+                        Recover Account
+                      </h2>
+                      <p className="text-white/55 text-xs sm:text-sm font-normal">
+                        Enter your registered administrator email to receive a password reset link.
+                      </p>
+                    </div>
+
+                    {error && (
+                      <div className="mb-5 p-3.5 bg-red-500/10 border border-red-500/25 text-red-400 rounded-xl text-xs sm:text-sm font-medium flex items-start gap-2.5">
+                        <ShieldAlert className="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
+                        <span className="flex-1 leading-snug">{error}</span>
                       </div>
                     )}
-                    <form onSubmit={handlePasswordRecovery} className="space-y-3">
-                      <input
-                        type="email"
-                        required
-                        value={recoveryEmail}
-                        onChange={(e) => setRecoveryEmail(e.target.value)}
-                        placeholder="admin@connectclub.com"
-                        className="w-full bg-black/50 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/20 focus:outline-none focus:border-primary"
-                      />
-                      <div className="flex gap-3">
-                        <button
-                          type="submit"
-                          disabled={loading}
-                          className="flex-1 bg-primary text-white font-bold py-3 rounded-xl disabled:opacity-50"
+
+                    {recoveryMessage && (
+                      <div className="mb-5 p-3.5 bg-emerald-500/10 border border-emerald-500/25 text-emerald-400 rounded-xl text-xs sm:text-sm font-medium flex items-start gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 mt-0.5 shrink-0" />
+                        <span className="flex-1 leading-snug">{recoveryMessage}</span>
+                      </div>
+                    )}
+
+                    <form onSubmit={handlePasswordRecovery} className="space-y-4 sm:space-y-4.5">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="admin-recovery-email"
+                          className="block text-[11px] font-bold uppercase tracking-wider text-white/50 ml-0.5"
                         >
-                          {loading ? "Sending..." : "Send reset link"}
-                        </button>
+                          Admin Email Address
+                        </label>
+                        <input
+                          id="admin-recovery-email"
+                          type="email"
+                          required
+                          autoComplete="email"
+                          value={recoveryEmail}
+                          onChange={(e) => setRecoveryEmail(e.target.value)}
+                          className="w-full bg-black/50 border border-white/10 rounded-xl sm:rounded-2xl px-4 sm:px-5 py-3 sm:py-3.5 text-white placeholder-white/20 text-sm font-medium focus:outline-none focus:border-primary focus:bg-white/[0.04] focus:ring-2 focus:ring-primary/40 transition-all duration-200"
+                          placeholder="admin@connectclubvce.in"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={loading || !recoveryEmail.trim()}
+                        className="w-full min-h-[46px] sm:min-h-[50px] bg-primary hover:bg-primary/90 text-white font-bold py-3 sm:py-3.5 px-5 rounded-xl sm:rounded-2xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center uppercase tracking-wider text-xs shadow-md active:scale-[0.99] cursor-pointer"
+                      >
+                        {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Send Reset Link"}
+                      </button>
+
+                      <div className="text-center pt-2">
                         <button
                           type="button"
-                          onClick={() => setRecoveryOpen(false)}
-                          className="px-4 text-white/50 hover:text-white"
+                          onClick={() => {
+                            setRecoveryOpen(false);
+                            setRecoveryMessage("");
+                            setError("");
+                          }}
+                          className="inline-flex items-center text-xs font-semibold text-white/50 hover:text-white transition-colors focus:outline-none focus-visible:underline min-h-[36px] px-3 rounded-lg"
                         >
-                          Cancel
+                          <ArrowLeft className="w-3.5 h-3.5 mr-1.5" />
+                          <span>Back to Login</span>
                         </button>
                       </div>
                     </form>
-                  </div>
-                )}
-              </motion.div>
-            ) : (
-              <motion.div 
-                key="2fa"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                className="bg-[#0c0c0e] border border-white/10 p-8 md:p-10 rounded-3xl shadow-2xl relative overflow-hidden"
-              >
-                <div className="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r from-transparent via-green-500 to-transparent" />
-                
-                <div className="flex flex-col items-center mb-8 text-center">
-                  <div className="w-16 h-16 bg-green-500/10 border border-green-500/20 rounded-2xl flex items-center justify-center mb-6 shadow-[0_0_30px_rgba(34,197,94,0.2)]">
-                    <Lock className="w-7 h-7 text-green-500" />
-                  </div>
-                  <h2 className="text-2xl font-black font-heading text-white">Security Verification</h2>
-                  <p className="text-white/50 text-sm mt-2">
-                    Enter the 6-digit code from your authenticator app to verify your identity.
-                  </p>
-                </div>
-
-                {error && (
-                  <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-sm font-medium text-center">
-                    {error}
                   </motion.div>
-                )}
-
-                <form onSubmit={handle2FAVerify} className="space-y-6">
-                  <div className="flex justify-between gap-2" onPaste={handleOtpPaste}>
-                    {otpValues.map((digit, idx) => (
-                      <input
-                        key={idx}
-                        id={`otp-input-${idx}`}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={1}
-                        value={digit}
-                        onChange={(e) => handleOtpChange(idx, e.target.value)}
-                        onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                        className="w-12 h-14 bg-black/50 border border-white/10 rounded-xl text-white text-center text-2xl font-bold font-mono focus:outline-none focus:border-green-500 focus:bg-white/5 focus:ring-1 focus:ring-green-500/50 transition-all shadow-inner"
-                        autoFocus={idx === 0}
-                      />
-                    ))}
+                )
+              ) : (
+                <motion.div
+                  key="2fa-view"
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  transition={{ duration: 0.25 }}
+                >
+                  <div className="flex flex-col items-center mb-6 sm:mb-8 text-center">
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 bg-emerald-500/10 border border-emerald-500/25 rounded-2xl flex items-center justify-center mb-4 shadow-[0_0_25px_rgba(16,185,129,0.2)]">
+                      <Lock className="w-6 h-6 sm:w-7 sm:h-7 text-emerald-400" />
+                    </div>
+                    <h2 className="text-2xl sm:text-3xl font-black font-heading text-white tracking-tight">
+                      Security Verification
+                    </h2>
+                    <p className="text-white/55 text-xs sm:text-sm mt-1.5 max-w-xs leading-relaxed">
+                      Enter the 6-digit code from your authenticator app to complete sign-in.
+                    </p>
                   </div>
 
-                  <div className="flex flex-col space-y-3 mt-8">
-                    <button
-                      type="submit"
-                      disabled={loading || totpCode.length !== 6}
-                      className="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-4 px-4 rounded-2xl transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+                  {error && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="mb-5 p-3.5 bg-red-500/10 border border-red-500/25 text-red-400 rounded-xl text-xs sm:text-sm font-medium flex items-start gap-2.5"
                     >
-                      {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Verify & Sign In"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleCancel2FA}
-                      disabled={loading}
-                      className="w-full bg-transparent hover:bg-white/5 text-white/60 hover:text-white font-medium py-4 px-4 rounded-2xl transition-all disabled:opacity-50"
+                      <ShieldAlert className="w-4 h-4 text-red-400 mt-0.5 shrink-0" />
+                      <span className="flex-1 leading-snug">{error}</span>
+                    </motion.div>
+                  )}
+
+                  <form onSubmit={handle2FAVerify} className="space-y-6">
+                    {/* Responsive 6-digit OTP Inputs (Adapts from 320px mobile to desktop) */}
+                    <div
+                      className="flex justify-center items-center gap-1.5 sm:gap-2.5"
+                      onPaste={handleOtpPaste}
                     >
-                      Cancel & Go Back
-                    </button>
-                  </div>
-                </form>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                      {otpValues.map((digit, idx) => (
+                        <input
+                          key={idx}
+                          id={`otp-input-${idx}`}
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={1}
+                          value={digit}
+                          onChange={(e) => handleOtpChange(idx, e.target.value)}
+                          onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                          aria-label={`Digit ${idx + 1} of two-factor code`}
+                          className="w-10 sm:w-12 h-12 sm:h-14 bg-black/50 border border-white/10 rounded-xl text-white text-center text-xl sm:text-2xl font-bold font-mono focus:outline-none focus:border-emerald-500 focus:bg-white/[0.04] focus:ring-2 focus:ring-emerald-500/40 transition-all shadow-inner"
+                          autoFocus={idx === 0}
+                        />
+                      ))}
+                    </div>
+
+                    <div className="flex flex-col space-y-3 pt-2">
+                      <button
+                        type="submit"
+                        disabled={loading || totpCode.length !== 6}
+                        className="w-full min-h-[46px] sm:min-h-[50px] bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 sm:py-3.5 px-5 rounded-xl sm:rounded-2xl transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center uppercase tracking-wider text-xs shadow-[0_0_20px_rgba(16,185,129,0.3)] hover:shadow-[0_0_28px_rgba(16,185,129,0.45)] active:scale-[0.99] cursor-pointer"
+                      >
+                        {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Verify & Sign In"}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleCancel2FA}
+                        disabled={loading}
+                        className="w-full min-h-[44px] bg-transparent hover:bg-white/[0.05] text-white/50 hover:text-white font-medium py-2.5 px-4 rounded-xl transition-all duration-200 disabled:opacity-50 text-xs flex items-center justify-center cursor-pointer"
+                      >
+                        Cancel & Return
+                      </button>
+                    </div>
+                  </form>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.div>
+
+          {/* Footer note */}
+          <div className="mt-6 sm:mt-8 text-center flex items-center justify-center gap-2 text-white/30 text-[10px] font-bold uppercase tracking-[0.2em]">
+            <Terminal className="w-3 h-3 text-primary" />
+            <span>Connect Club Operating System</span>
+          </div>
         </div>
       </div>
     </div>
