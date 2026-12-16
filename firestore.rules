@@ -33,6 +33,67 @@ service cloud.firestore {
         val.matches('^/[^/].*');
     }
 
+    function isValidGalleryAlbum(data) {
+      return data.keys().hasAll(['title', 'slug', 'published', 'photoCount']) &&
+        data.keys().hasOnly([
+          'title', 'slug', 'description', 'category', 'eventDate',
+          'eventDateMs', 'eventId', 'coverImage', 'coverStoragePath',
+          'published', 'photoCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 200 &&
+        data.slug is string &&
+        data.slug.size() >= 1 &&
+        data.slug.size() <= 200 &&
+        data.slug.matches('^[a-z0-9-]+$') &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 2000)) &&
+        (!('category' in data) || (data.category is string && data.category.size() <= 100)) &&
+        (!('eventDate' in data) || (data.eventDate is string && data.eventDate.size() <= 100)) &&
+        (!('eventDateMs' in data) || data.eventDateMs == null || data.eventDateMs is number) &&
+        (!('eventId' in data) || data.eventId == null || (data.eventId is string && data.eventId.size() <= 200)) &&
+        (!('coverImage' in data) || data.coverImage == null || (
+          data.coverImage is string &&
+          data.coverImage.size() <= 2048 &&
+          isSafeUrlOrEmpty(data.coverImage)
+        )) &&
+        (!('coverStoragePath' in data) || data.coverStoragePath == null || (
+          data.coverStoragePath is string &&
+          data.coverStoragePath.size() <= 500
+        )) &&
+        data.published is bool &&
+        data.photoCount is int &&
+        data.photoCount >= 0 &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidGalleryPhoto(data) {
+      return data.keys().hasAll(['albumId', 'imageUrl', 'storagePath', 'order', 'published']) &&
+        data.keys().hasOnly([
+          'albumId', 'imageUrl', 'storagePath', 'caption', 'order',
+          'published', 'sizeBytes', 'contentType', 'createdAt', 'updatedAt'
+        ]) &&
+        data.albumId is string &&
+        data.albumId.size() >= 1 &&
+        data.albumId.size() <= 200 &&
+        data.imageUrl is string &&
+        data.imageUrl.size() >= 1 &&
+        data.imageUrl.size() <= 2048 &&
+        (data.imageUrl.matches('^https://.*') || data.imageUrl.matches('^http://.*')) &&
+        data.storagePath is string &&
+        data.storagePath.size() >= 1 &&
+        data.storagePath.size() <= 500 &&
+        (!('caption' in data) || data.caption == null || (data.caption is string && data.caption.size() <= 500)) &&
+        data.order is int &&
+        data.order >= 0 &&
+        data.published is bool &&
+        (!('sizeBytes' in data) || data.sizeBytes == null || (data.sizeBytes is int && data.sizeBytes >= 0)) &&
+        (!('contentType' in data) || data.contentType == null || (data.contentType is string && data.contentType.size() <= 100)) &&
+        (!('createdAt' in data) || data.createdAt is timestamp) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
     function isValidLikeCounterDelta() {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes', 'commentsCount']) &&
         (
@@ -126,11 +187,33 @@ service cloud.firestore {
     }
     match /gallery/{document=**} {
       allow read: if true;
-      allow write: if isStaff();
+      allow write: if isAdmin();
     }
     match /gallery_media/{document=**} {
       allow read: if true;
-      allow write: if isStaff();
+      allow write: if isAdmin();
+    }
+
+    // Event-Wise Gallery Management System (admin-only writes)
+    match /gallery_albums/{albumId} {
+      allow read: if isAdmin() || resource.data.get('published', false) == true;
+      allow create: if isAdmin() && isValidGalleryAlbum(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidGalleryAlbum(request.resource.data) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /gallery_photos/{photoId} {
+      allow read: if isAdmin() || (
+        resource.data.get('published', false) == true &&
+        get(/databases/$(database)/documents/gallery_albums/$(resource.data.albumId)).data.get('published', false) == true
+      );
+      allow create: if isAdmin() && isValidGalleryPhoto(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidGalleryPhoto(request.resource.data) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt']);
+      allow delete: if isAdmin();
     }
 
     // Certificate templates (staff-only).
