@@ -1,420 +1,593 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { collection, addDoc, getDocs, deleteDoc, doc, serverTimestamp, query, orderBy } from "firebase/firestore";
-import { db } from "@/lib/firebase/config";
-import { useAuth } from "@/lib/contexts/AuthContext";
-import imageCompression from 'browser-image-compression';
-import { UploadCloud, X, Image as ImageIcon, Images, Film, Loader2, Trash2, CheckCircle2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  Archive,
+  Calendar,
+  Edit3,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FolderPlus,
+  Images,
+  Loader2,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import Image from "next/image";
+import { useAuth } from "@/lib/contexts/AuthContext";
+import {
+  formatGalleryDate,
+  GALLERY_CATEGORIES,
+  GalleryAlbum,
+} from "@/lib/types/gallery";
+import { SafeGalleryImage } from "@/components/gallery/SafeGalleryImage";
+import { AlbumFormModal, EventOption } from "@/components/admin/gallery/AlbumFormModal";
+import { AdminAlbumWorkspace } from "@/components/admin/gallery/AdminAlbumWorkspace";
 
-const categories = ["Workshops", "Hackathons", "Guest Talks", "Competitions", "Team Moments"];
+interface LegacyMediaItem {
+  id: string;
+  src: string;
+  alt?: string;
+  category?: string;
+  album?: string;
+}
 
 export default function AdminGalleryPage() {
   const { user } = useAuth();
-  const [items, setItems] = useState<any[]>([]);
+  const [albums, setAlbums] = useState<GalleryAlbum[]>([]);
+  const [events, setEvents] = useState<EventOption[]>([]);
+  const [legacyCount, setLegacyCount] = useState(0);
+  const [legacyItems, setLegacyItems] = useState<LegacyMediaItem[]>([]);
+  const [showLegacy, setShowLegacy] = useState(false);
+
   const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
+  const [categoryFilter, setCategoryFilter] = useState<string>("All");
 
-  // Upload State
-  const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [progress, setProgress] = useState(0);
-  
-  // Form State
-  const [category, setCategory] = useState(categories[0]);
-  const [album, setAlbum] = useState("");
-  const [alt, setAlt] = useState("");
-  const [featured, setFeatured] = useState(false);
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [activeAlbumId, setActiveAlbumId] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingAlbum, setEditingAlbum] = useState<GalleryAlbum | null>(null);
+  const [togglingAlbumId, setTogglingAlbumId] = useState<string | null>(null);
+  const [deleteTargetAlbum, setDeleteTargetAlbum] = useState<GalleryAlbum | null>(null);
+  const [deletingAlbum, setDeletingAlbum] = useState(false);
 
   useEffect(() => {
+    if (!user) return;
+    let active = true;
+    user
+      .getIdToken()
+      .then((token) =>
+        fetch("/api/admin/gallery/albums", {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+      )
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to load gallery albums.");
+        return data;
+      })
+      .then((data) => {
+        if (!active) return;
+        setAlbums(data.albums || []);
+        setEvents(data.events || []);
+        setLegacyCount(data.legacyMediaCount || 0);
+      })
+      .catch((err) => {
+        if (active) {
+          toast.error(err instanceof Error ? err.message : "Failed to load albums.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
     return () => {
-      if (preview && preview.startsWith("blob:")) {
-        URL.revokeObjectURL(preview);
-      }
+      active = false;
     };
-  }, [preview]);
-
-  // Fetch Items
-  const fetchItems = async () => {
-    try {
-      const q = query(collection(db, "gallery_media"), orderBy("createdAt", "desc"));
-      const snapshot = await getDocs(q);
-      setItems(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
-    } catch (error) {
-      console.error("Error fetching gallery items:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (user) fetchItems();
   }, [user]);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const selectedFile = e.target.files[0];
-      setFile(selectedFile);
-      
-      const objectUrl = URL.createObjectURL(selectedFile);
-      setPreview(objectUrl);
-    }
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const droppedFile = e.dataTransfer.files[0];
-      setFile(droppedFile);
-      
-      const objectUrl = URL.createObjectURL(droppedFile);
-      setPreview(objectUrl);
-    }
-  };
-
-  const resetForm = () => {
-    setFile(null);
-    setPreview(null);
-    setAlbum("");
-    setAlt("");
-    setFeatured(false);
-    setProgress(0);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-  };
-
-  const [debugLog, setDebugLog] = useState<string>("");
-
-  const handleUpload = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!file || !user) {
-      setDebugLog("No file or user.");
+  const handleLoadLegacy = async () => {
+    if (!user) return;
+    if (showLegacy) {
+      setShowLegacy(false);
       return;
     }
-
-    setUploading(true);
-    setProgress(0);
-    setDebugLog("Starting upload process...");
-
     try {
-      const isVideo = file.type.startsWith('video/');
-      const fileType: "image" | "video" = isVideo ? "video" : "image";
-      
-      let uploadFile = file;
-
-      setDebugLog("Checking compression...");
-      // Compress if Image
-      if (!isVideo) {
-        const options = {
-          maxSizeMB: 1,
-          maxWidthOrHeight: 1920,
-          useWebWorker: false,
-        };
-        try {
-          setDebugLog("Compressing image...");
-          uploadFile = await imageCompression(file, options);
-          setDebugLog("Compression complete.");
-        } catch (error: any) {
-          console.error("Compression error:", error);
-          setDebugLog(`Compression error: ${error.message}`);
-        }
-      }
-
-      setDebugLog("Starting secure upload to Cloudinary...");
-      
-      try {
-        const formData = new FormData();
-        formData.append('file', uploadFile);
-        formData.append('type', fileType);
-
-        // Upload to our secure API route
-        const token = await user?.getIdToken();
-        const response = await fetch('/api/upload', {
-          method: 'POST',
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-          body: formData,
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          console.error("Backend Error Details:", errorData.details);
-          throw new Error(errorData.details || errorData.error || 'Upload failed');
-        }
-
-        const uploadResult = await response.json();
-        const downloadURL = uploadResult.secure_url;
-        
-        setProgress(100);
-        setDebugLog('Upload complete. Saving to database...');
-        
-        const mediaData: any = {
-          type: fileType,
-          src: downloadURL,
-          category,
-          alt: alt || "Gallery Media",
-          featured,
-          createdAt: serverTimestamp(),
-          publicId: uploadResult.public_id // Save public_id instead of storagePath
-        };
-
-        if (isVideo) {
-          mediaData.videoUrl = downloadURL;
-          mediaData.src = downloadURL.replace(/\.(mp4|mov|webm|avi)$/i, ".jpg");
-        }
-
-        if (album.trim()) {
-          mediaData.album = album.trim();
-        }
-
-        await addDoc(collection(db, "gallery_media"), mediaData);
-        
-        setUploading(false);
-        resetForm();
-        fetchItems();
-        setDebugLog('');
-        alert("Upload successful!");
-      } catch (error: any) {
-        console.error("Upload failed:", error);
-        setUploading(false);
-        setDebugLog(`Upload failed: ${error.message}`);
-        alert(`Failed to upload file: ${error.message}`);
-      }
-
-
-    } catch (error) {
-      console.error("Error during upload process:", error);
-      setUploading(false);
-      alert("An error occurred during upload.");
+      const token = await user.getIdToken();
+      const res = await fetch("/api/admin/gallery/legacy", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to load legacy media.");
+      setLegacyItems(data.items || []);
+      setShowLegacy(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not load legacy media.");
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (confirm("Are you sure you want to delete this media item?")) {
-      try {
-        await deleteDoc(doc(db, "gallery_media", id));
-        fetchItems();
-      } catch (error) {
-        console.error("Error deleting item:", error);
-        alert("Failed to delete item.");
-      }
+  const handleToggleAlbumVisibility = async (album: GalleryAlbum) => {
+    if (!user || togglingAlbumId) return;
+    setTogglingAlbumId(album.id);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(`/api/admin/gallery/albums/${album.id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ published: !album.published }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to update visibility.");
+      setAlbums((prev) => prev.map((a) => (a.id === album.id ? data.album : a)));
+      toast.success(
+        data.album.published ? `"${album.title}" is now Public.` : `"${album.title}" is now Hidden (Draft).`
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Visibility update failed.");
+    } finally {
+      setTogglingAlbumId(null);
     }
   };
+
+  const confirmDeleteAlbum = async () => {
+    if (!user || !deleteTargetAlbum || deletingAlbum) return;
+    setDeletingAlbum(true);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch(`/api/admin/gallery/albums/${deleteTargetAlbum.id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to delete album.");
+
+      setAlbums((prev) => prev.filter((a) => a.id !== deleteTargetAlbum.id));
+      if (activeAlbumId === deleteTargetAlbum.id) {
+        setActiveAlbumId(null);
+      }
+      toast.success(`Deleted "${deleteTargetAlbum.title}" and its Storage photos.`);
+      setDeleteTargetAlbum(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Album deletion failed.");
+    } finally {
+      setDeletingAlbum(false);
+    }
+  };
+
+  const activeAlbum = useMemo(
+    () => albums.find((a) => a.id === activeAlbumId) || null,
+    [albums, activeAlbumId]
+  );
+
+  const filteredAlbums = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return albums.filter((album) => {
+      const matchesSearch =
+        !q ||
+        album.title.toLowerCase().includes(q) ||
+        album.slug.toLowerCase().includes(q) ||
+        album.description.toLowerCase().includes(q);
+      const matchesStatus =
+        statusFilter === "all" ||
+        (statusFilter === "published" && album.published) ||
+        (statusFilter === "draft" && !album.published);
+      const matchesCategory =
+        categoryFilter === "All" ||
+        album.category.toLowerCase() === categoryFilter.toLowerCase();
+      return matchesSearch && matchesStatus && matchesCategory;
+    });
+  }, [albums, searchQuery, statusFilter, categoryFilter]);
+
+  const stats = useMemo(() => {
+    const publishedCount = albums.filter((a) => a.published).length;
+    const totalPhotos = albums.reduce((s, a) => s + (a.photoCount || 0), 0);
+    return {
+      total: albums.length,
+      published: publishedCount,
+      drafts: albums.length - publishedCount,
+      photos: totalPhotos,
+    };
+  }, [albums]);
 
   return (
-    <div className="pb-12">
-      <header className="px-8 py-6 border-b border-white/5 flex items-center justify-between sticky top-0 bg-background z-20">
-        <h1 className="text-2xl font-bold text-white">Gallery Management</h1>
-      </header>
-
-      <div className="p-8 max-w-7xl mx-auto grid grid-cols-1 xl:grid-cols-3 gap-8">
-        
-        {/* Upload Form - 1 Column on Desktop */}
-        <div className="xl:col-span-1 space-y-6">
-          <div className="bg-[#0c0c0e] border border-white/5 rounded-3xl p-6">
-            <h2 className="text-lg font-bold text-white mb-6 flex items-center gap-2">
-              <UploadCloud className="w-5 h-5 text-primary" />
-              Upload New Media
-            </h2>
-
-            <form onSubmit={handleUpload} className="space-y-5">
-              
-              {/* Drag & Drop Area */}
-              <div 
-                onDragOver={handleDragOver}
-                onDrop={handleDrop}
-                onClick={() => fileInputRef.current?.click()}
-                className={cn(
-                  "border-2 border-dashed rounded-2xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-all duration-300",
-                  preview ? "border-primary/50 bg-primary/5" : "border-white/10 hover:border-white/30 hover:bg-white/[0.02]"
-                )}
-              >
-                <input 
-                  type="file" 
-                  ref={fileInputRef} 
-                  onChange={handleFileChange} 
-                  accept="image/*,video/*" 
-                  className="hidden" 
-                />
-                
-                {preview ? (
-                  <div className="relative w-full aspect-video rounded-lg overflow-hidden group">
-                    {file?.type.startsWith('video/') ? (
-                      <video src={preview} className="w-full h-full object-cover" />
-                    ) : (
-                      <img src={preview} alt="Preview" className="w-full h-full object-cover" />
-                    )}
-                    <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                      <span className="text-white font-medium text-sm">Click to change file</span>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    <div className="w-16 h-16 rounded-full bg-white/5 flex items-center justify-center mb-4">
-                      <UploadCloud className="w-8 h-8 text-white/40" />
-                    </div>
-                    <p className="text-white font-medium mb-1">Click or drag file to this area to upload</p>
-                    <p className="text-xs text-white/40">Supports JPG, PNG, WEBP and MP4 (Max 50MB)</p>
-                  </>
-                )}
-              </div>
-
-              {/* Upload Progress */}
-              {uploading && (
-                <div className="space-y-2">
-                  <div className="flex justify-between text-xs font-medium text-white/60">
-                    <span>Uploading...</span>
-                    <span>{Math.round(progress)}%</span>
-                  </div>
-                  <div className="h-2 w-full bg-white/10 rounded-full overflow-hidden">
-                    <div className="h-full bg-primary transition-all duration-300" style={{ width: `${progress}%` }} />
-                  </div>
-                  <div className="text-[10px] text-yellow-500 font-mono mt-1 break-words">
-                    Debug: {debugLog}
-                  </div>
-                </div>
-              )}
-
-              {/* Meta fields */}
-              <div className="space-y-4 pt-4 border-t border-white/5">
-                <div>
-                  <label className="text-xs font-bold text-white/60 uppercase tracking-wider mb-2 block">Category</label>
-                  <select 
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    disabled={uploading}
-                    className="w-full bg-[#0C0C0E]/60 border border-white/10 rounded-lg px-4 py-3 text-white text-sm focus:outline-none focus:border-primary/50 transition-all appearance-none"
-                  >
-                    {categories.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-white/60 uppercase tracking-wider mb-2 block">Album Name (Optional)</label>
-                  <input 
-                    type="text" 
-                    value={album}
-                    onChange={(e) => setAlbum(e.target.value)}
-                    disabled={uploading}
-                    placeholder="e.g. InspireX 2023"
-                    className="w-full bg-[#0C0C0E]/60 border border-white/10 rounded-lg px-4 py-3 text-white text-sm focus:outline-none focus:border-primary/50 transition-all"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-white/60 uppercase tracking-wider mb-2 block">Alt Text</label>
-                  <input 
-                    type="text" 
-                    value={alt}
-                    onChange={(e) => setAlt(e.target.value)}
-                    disabled={uploading}
-                    placeholder="Describe the image"
-                    className="w-full bg-[#0C0C0E]/60 border border-white/10 rounded-lg px-4 py-3 text-white text-sm focus:outline-none focus:border-primary/50 transition-all"
-                  />
-                </div>
-
-                <label className="flex items-center gap-3 cursor-pointer group">
-                  <input 
-                    type="checkbox" 
-                    checked={featured}
-                    onChange={(e) => setFeatured(e.target.checked)}
-                    disabled={uploading}
-                    className="w-5 h-5 rounded border border-white/20 bg-white/5 checked:bg-primary checked:border-primary focus:ring-primary focus:ring-offset-black transition-all cursor-pointer"
-                  />
-                  <span className="text-sm font-medium text-white/80 group-hover:text-white transition-colors">Mark as Featured</span>
-                </label>
-              </div>
-
-              <button
-                type="submit"
-                disabled={!file || uploading}
-                className="w-full py-3.5 rounded-lg bg-primary hover:bg-primary/90 text-white text-sm font-bold tracking-wide transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {uploading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Uploading...
-                  </>
-                ) : (
-                  <>
-                    <UploadCloud className="w-4 h-4" />
-                    Upload Media
-                  </>
-                )}
-              </button>
-            </form>
-          </div>
+    <div className="pb-16 min-h-full">
+      {/* Header */}
+      <header className="px-4 sm:px-8 py-5 border-b border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-4 sticky top-0 bg-[#0A0B14]/90 backdrop-blur-xl z-20">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+            Gallery Management
+          </h1>
+          <p className="text-xs text-white/45 mt-0.5">
+            Admin-only workspace for event albums, captions, ordering &amp; Firebase Storage assets.
+          </p>
         </div>
 
-        {/* Existing Media - 2 Columns on Desktop */}
-        <div className="xl:col-span-2 space-y-6">
-          <div className="bg-[#0c0c0e] border border-white/5 rounded-3xl p-6 min-h-[600px]">
-            <h2 className="text-lg font-bold text-white mb-6 flex items-center gap-2">
-              <Images className="w-5 h-5 text-primary" />
-              Manage Gallery Items
-            </h2>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {legacyCount > 0 && (
+            <button
+              type="button"
+              onClick={handleLoadLegacy}
+              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-xs font-semibold text-white/80 flex items-center gap-2 cursor-pointer"
+            >
+              <Archive className="w-4 h-4 text-white/60" />
+              Legacy Media ({legacyCount})
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setEditingAlbum(null);
+              setModalOpen(true);
+            }}
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2 shadow-[0_0_20px_rgba(147,51,234,0.35)] transition-all cursor-pointer"
+          >
+            <FolderPlus className="w-4 h-4" />
+            New Event Album
+          </button>
+        </div>
+      </header>
 
-            {loading ? (
-              <div className="flex flex-col items-center justify-center h-64 text-white/40">
-                <Loader2 className="w-8 h-8 animate-spin mb-4" />
-                <p>Loading gallery items...</p>
+      <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-6">
+        {activeAlbum ? (
+          <AdminAlbumWorkspace
+            album={activeAlbum}
+            onBack={() => setActiveAlbumId(null)}
+            onEditAlbum={(alb) => {
+              setEditingAlbum(alb);
+              setModalOpen(true);
+            }}
+            onAlbumUpdated={(updated) => {
+              setAlbums((prev) =>
+                prev.map((a) => (a.id === updated.id ? updated : a))
+              );
+            }}
+            onRequestDeleteAlbum={(alb) => setDeleteTargetAlbum(alb)}
+          />
+        ) : (
+          <>
+            {/* Summary Stats */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+              {[
+                { label: "Total Albums", value: stats.total, accent: "text-white" },
+                { label: "Published", value: stats.published, accent: "text-emerald-400" },
+                { label: "Hidden Drafts", value: stats.drafts, accent: "text-amber-400" },
+                { label: "Total Photos", value: stats.photos, accent: "text-primary" },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="rounded-2xl bg-[#0C0C12] border border-white/[0.08] p-4 sm:p-5"
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-white/45">
+                    {stat.label}
+                  </p>
+                  <p className={cn("text-2xl sm:text-3xl font-black mt-1", stat.accent)}>
+                    {stat.value}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* Filters Bar */}
+            <div className="rounded-2xl bg-[#0C0C12] border border-white/[0.08] p-4 flex flex-col lg:flex-row gap-3 lg:items-center justify-between">
+              <div className="relative flex-1 max-w-md">
+                <Search className="w-4 h-4 text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search albums by event name or slug..."
+                  className="w-full min-h-[42px] bg-[#14141B] border border-white/10 rounded-xl pl-10 pr-4 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-primary/60"
+                />
               </div>
-            ) : items.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-64 border-2 border-dashed border-white/10 rounded-2xl text-white/40">
-                <Images className="w-12 h-12 mb-4 opacity-20" />
-                <p>No media uploaded yet.</p>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {(["all", "published", "draft"] as const).map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    onClick={() => setStatusFilter(status)}
+                    className={cn(
+                      "min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold uppercase tracking-wider border transition-colors cursor-pointer",
+                      statusFilter === status
+                        ? "bg-primary text-white border-primary"
+                        : "bg-white/[0.03] text-white/55 border-white/10 hover:text-white"
+                    )}
+                  >
+                    {status === "all" ? "All Status" : status}
+                  </button>
+                ))}
+
+                <select
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  aria-label="Filter by category"
+                  className="min-h-[38px] bg-[#14141B] border border-white/10 rounded-xl px-3 py-1.5 text-xs font-semibold text-white focus:outline-none focus:border-primary/60"
+                >
+                  <option value="All">All Categories</option>
+                  {GALLERY_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Legacy Media Drawer (Read-Only Preservation) */}
+            {showLegacy && (
+              <div className="rounded-3xl bg-[#0C0C12] border border-white/[0.08] p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-base font-bold text-white">
+                      Legacy Media Archive (`gallery_media`)
+                    </h2>
+                    <p className="text-xs text-white/45">
+                      Preserved read-only reference of previously uploaded flat gallery media.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowLegacy(false)}
+                    className="text-xs font-semibold text-white/60 hover:text-white cursor-pointer"
+                  >
+                    Hide
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+                  {legacyItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="relative aspect-square rounded-xl overflow-hidden bg-black border border-white/10"
+                    >
+                      <SafeGalleryImage
+                        src={item.src}
+                        alt={item.alt || "Legacy photo"}
+                        sizes="200px"
+                        className="object-cover"
+                      />
+                      <div className="absolute bottom-0 inset-x-0 bg-black/75 px-2 py-1 text-[10px] text-white/80 truncate">
+                        {item.album || item.category || "Legacy"}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Albums List */}
+            {loading ? (
+              <div className="flex flex-col items-center justify-center py-28 text-white/40">
+                <Loader2 className="w-8 h-8 animate-spin text-primary mb-3" />
+                <p className="text-sm">Loading gallery albums...</p>
+              </div>
+            ) : filteredAlbums.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-20 px-6 text-center rounded-3xl border border-dashed border-white/10 bg-[#0C0C12]">
+                <Images className="w-12 h-12 text-white/20 mb-3" />
+                <h2 className="text-base sm:text-lg font-bold text-white mb-1">
+                  {albums.length === 0
+                    ? "No event albums created yet"
+                    : "No albums match your filter"}
+                </h2>
+                <p className="text-xs sm:text-sm text-white/45 max-w-md mb-5">
+                  Create your first event album to start uploading and organizing event photos.
+                </p>
+                {albums.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingAlbum(null);
+                      setModalOpen(true);
+                    }}
+                    className="min-h-[44px] px-5 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2 cursor-pointer"
+                  >
+                    <FolderPlus className="w-4 h-4" />
+                    Create First Album
+                  </button>
+                )}
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                {items.map((item) => (
-                  <div key={item.id} className="group relative aspect-square rounded-xl overflow-hidden bg-black border border-white/10">
-                    {item.type === "video" ? (
-                      <div className="w-full h-full flex flex-col items-center justify-center bg-zinc-900">
-                        <Film className="w-10 h-10 text-white/20 mb-2" />
-                        <span className="text-xs text-white/40 font-medium">Video File</span>
-                      </div>
-                    ) : (
-                      <img src={item.src} alt={item.alt} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
-                    )}
-                    
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                      <div className="absolute top-2 left-2 flex gap-1">
-                        <span className="px-2 py-0.5 rounded-md bg-black/50 backdrop-blur-md text-[10px] font-bold text-white tracking-wider uppercase border border-white/10">
-                          {item.category}
-                        </span>
-                        {item.featured && (
-                          <span className="px-2 py-0.5 rounded-md bg-primary/80 backdrop-blur-md text-[10px] font-bold text-white tracking-wider uppercase">
-                            Featured
-                          </span>
-                        )}
-                      </div>
-                      
-                      <button 
-                        onClick={() => handleDelete(item.id)}
-                        className="absolute top-2 right-2 p-2 rounded-lg bg-red-500/80 hover:bg-red-500 text-white backdrop-blur-md transition-colors translate-x-4 opacity-0 group-hover:translate-x-0 group-hover:opacity-100"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                {filteredAlbums.map((album) => (
+                  <div
+                    key={album.id}
+                    className="rounded-2xl bg-[#0C0C12] border border-white/[0.08] hover:border-white/20 overflow-hidden flex flex-col transition-all"
+                  >
+                    <div
+                      onClick={() => setActiveAlbumId(album.id)}
+                      className="relative aspect-[16/10] bg-[#14141B] cursor-pointer group overflow-hidden"
+                    >
+                      <SafeGalleryImage
+                        src={album.coverImage}
+                        alt={album.title}
+                        sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
+                        className="object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
 
-                      <div className="absolute bottom-2 left-2 right-2">
-                        {item.album && <p className="text-[10px] text-primary font-bold tracking-wider uppercase truncate">{item.album}</p>}
-                        <p className="text-xs text-white font-medium truncate">{item.alt}</p>
+                      <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 z-10">
+                        <span
+                          className={
+                            album.published
+                              ? "px-2.5 py-1 rounded-full bg-emerald-500/20 backdrop-blur-md border border-emerald-500/40 text-[10px] font-bold uppercase tracking-wider text-emerald-300"
+                              : "px-2.5 py-1 rounded-full bg-amber-500/20 backdrop-blur-md border border-amber-500/40 text-[10px] font-bold uppercase tracking-wider text-amber-300"
+                          }
+                        >
+                          {album.published ? "Public" : "Draft"}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white flex items-center gap-1.5">
+                          <Images className="w-3.5 h-3.5 text-primary" />
+                          {album.photoCount}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="p-5 flex-1 flex flex-col">
+                      <div className="flex items-center justify-between gap-2 text-xs text-white/45 mb-2">
+                        <span className="font-semibold text-primary">{album.category}</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="w-3.5 h-3.5" />
+                          {formatGalleryDate(album.eventDate)}
+                        </span>
+                      </div>
+
+                      <h3 className="text-lg font-bold text-white mb-1 line-clamp-1">
+                        {album.title}
+                      </h3>
+                      <p className="text-xs font-mono text-white/35 mb-2.5 truncate">
+                        /gallery/{album.slug}
+                      </p>
+                      <p className="text-xs text-white/55 line-clamp-2 mb-5 flex-1">
+                        {album.description || "No description provided."}
+                      </p>
+
+                      <div className="pt-3.5 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setActiveAlbumId(album.id)}
+                          className="min-h-[38px] px-3.5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer"
+                        >
+                          Manage Photos
+                        </button>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={togglingAlbumId === album.id}
+                            onClick={() => handleToggleAlbumVisibility(album)}
+                            title={album.published ? "Unpublish album" : "Publish album"}
+                            aria-label={album.published ? "Unpublish album" : "Publish album"}
+                            className="min-w-[38px] min-h-[38px] rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-white/75 flex items-center justify-center cursor-pointer"
+                          >
+                            {togglingAlbumId === album.id ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : album.published ? (
+                              <EyeOff className="w-4 h-4 text-amber-300" />
+                            ) : (
+                              <Eye className="w-4 h-4 text-emerald-300" />
+                            )}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingAlbum(album);
+                              setModalOpen(true);
+                            }}
+                            title="Edit album"
+                            aria-label="Edit album"
+                            className="min-w-[38px] min-h-[38px] rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-white/75 flex items-center justify-center cursor-pointer"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+
+                          {album.published && (
+                            <Link
+                              href={`/gallery/${album.slug}`}
+                              target="_blank"
+                              title="Open public album"
+                              aria-label="Open public album"
+                              className="min-w-[38px] min-h-[38px] rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-white/75 flex items-center justify-center"
+                            >
+                              <ExternalLink className="w-4 h-4" />
+                            </Link>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTargetAlbum(album)}
+                            title="Delete album"
+                            aria-label="Delete album"
+                            className="min-w-[38px] min-h-[38px] rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 text-red-400 flex items-center justify-center cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
                 ))}
               </div>
             )}
+          </>
+        )}
+      </div>
+
+      {/* Create / Edit Album Modal */}
+      {modalOpen && (
+        <AlbumFormModal
+          key={editingAlbum?.id || "new-album"}
+          open={modalOpen}
+          editingAlbum={editingAlbum}
+          events={events}
+          onClose={() => setModalOpen(false)}
+          onSaved={(saved) => {
+            setAlbums((prev) => {
+              const exists = prev.some((a) => a.id === saved.id);
+              if (exists) {
+                return prev.map((a) => (a.id === saved.id ? saved : a));
+              }
+              return [saved, ...prev];
+            });
+            if (!editingAlbum) {
+              setActiveAlbumId(saved.id);
+            }
+          }}
+        />
+      )}
+
+      {/* Delete Album Confirmation Modal */}
+      {deleteTargetAlbum && (
+        <div
+          className="fixed inset-0 z-[9995] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md"
+          onClick={() => !deletingAlbum && setDeleteTargetAlbum(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl bg-[#0C0C12] border border-white/10 p-6 space-y-4 shadow-2xl"
+          >
+            <h3 className="text-lg font-bold text-white">
+              Delete Event Album?
+            </h3>
+            <p className="text-sm text-white/60 leading-relaxed">
+              Are you sure you want to delete{" "}
+              <span className="font-semibold text-white">
+                {deleteTargetAlbum.title}
+              </span>
+              ? This will permanently delete all{" "}
+              <span className="font-semibold text-white">
+                {deleteTargetAlbum.photoCount}
+              </span>{" "}
+              associated photo records and their Firebase Storage files. This action cannot be undone.
+            </p>
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={deletingAlbum}
+                onClick={() => setDeleteTargetAlbum(null)}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/10 text-xs font-semibold text-white cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingAlbum}
+                onClick={confirmDeleteAlbum}
+                className="min-h-[42px] px-5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-xs font-bold uppercase tracking-wider text-white flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
+              >
+                {deletingAlbum && <Loader2 className="w-4 h-4 animate-spin" />}
+                Delete Permanently
+              </button>
+            </div>
           </div>
         </div>
-
-      </div>
+      )}
     </div>
   );
 }

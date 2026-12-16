@@ -1,6 +1,19 @@
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
+
+export function resolveAdminStorageBucket(): string {
+  const configured =
+    process.env.FIREBASE_STORAGE_BUCKET ||
+    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
+    "";
+  if (configured.trim()) {
+    return configured.trim().replace(/^gs:\/\//, "");
+  }
+  const projectId = process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "";
+  return projectId ? `${projectId}.firebasestorage.app` : "";
+}
 
 export function getAdminApp() {
   if (getApps().length === 0) {
@@ -22,6 +35,8 @@ export function getAdminApp() {
       privateKey = `-----BEGIN PRIVATE KEY-----\n${privateKey}\n-----END PRIVATE KEY-----\n`;
     }
 
+    const storageBucket = resolveAdminStorageBucket();
+
     try {
       initializeApp({
         credential: cert({
@@ -29,9 +44,10 @@ export function getAdminApp() {
           clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
           privateKey,
         }),
+        ...(storageBucket ? { storageBucket } : {}),
       });
       console.log('Firebase Admin initialized successfully');
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Firebase Admin initialization error:', error);
       throw error;
     }
@@ -47,6 +63,20 @@ export function getAdminAuth() {
 export function getAdminDb() {
   getAdminApp(); // Ensure it's initialized
   return getFirestore();
+}
+
+export function getAdminStorage() {
+  getAdminApp(); // Ensure it's initialized
+  return getStorage();
+}
+
+export function getAdminBucket() {
+  const storage = getAdminStorage();
+  const bucketName = resolveAdminStorageBucket();
+  if (!bucketName) {
+    throw new Error("Firebase Storage bucket is not configured.");
+  }
+  return storage.bucket(bucketName);
 }
 
 export function getBattlegroundAdminApp() {
@@ -81,7 +111,7 @@ export function getBattlegroundAdminApp() {
     }, SECONDARY_APP_NAME);
     console.log('Battleground Firebase Admin initialized successfully');
     return app;
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Battleground Firebase Admin initialization error:', error);
     throw error;
   }
