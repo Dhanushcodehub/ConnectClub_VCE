@@ -338,3 +338,35 @@
 .animate-marquee-ltr {
   animation: marquee-ltr 22s linear infinite;
 }
+
+/* ── Scroll-responsive floating navbar pill ──────────────── */
+.navbar-pill {
+  width: 100%;
+  max-width: min(100%, calc(100% - 16px * var(--nav-t, 0)));
+  padding-top: calc(12px - 5px * var(--nav-t, 0));
+  padding-bottom: calc(12px - 5px * var(--nav-t, 0));
+  padding-left: calc(14px - 2px * var(--nav-t, 0));
+  padding-right: calc(14px - 2px * var(--nav-t, 0));
+}
+
+@media (min-width: 640px) {
+  .navbar-pill {
+    max-width: min(100%, calc(100% - 48px * var(--nav-t, 0)));
+    padding-top: calc(14px - 7px * var(--nav-t, 0));
+    padding-bottom: calc(14px - 7px * var(--nav-t, 0));
+    padding-left: calc(20px - 4px * var(--nav-t, 0));
+    padding-right: calc(20px - 4px * var(--nav-t, 0));
+  }
+}
+
+@media (min-width: 768px) {
+  .navbar-pill {
+    max-width: min(100%, calc(100% - 110px * var(--nav-t, 0)));
+  }
+}
+
+@media (min-width: 1024px) {
+  .navbar-pill {
+    max-width: min(100%, calc(1200px - 260px * var(--nav-t, 0)));
+  }
+}
