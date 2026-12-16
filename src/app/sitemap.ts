@@ -1,12 +1,16 @@
 import { MetadataRoute } from 'next'
 import { getEvents, getProjects } from '@/lib/firebase/api'
+import { getPublishedGalleryAlbums } from '@/lib/firebase/gallery'
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = 'https://connectclub-vce.vercel.app'
 
   // Fetch dynamic content
-  const events = await getEvents()
-  const projects = await getProjects()
+  const [events, projects, galleryAlbums] = await Promise.all([
+    getEvents(),
+    getProjects(),
+    getPublishedGalleryAlbums().catch(() => []),
+  ])
 
   // Map dynamic routes
   const eventUrls: MetadataRoute.Sitemap = events.map((event) => ({
@@ -21,6 +25,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     lastModified: new Date(),
     changeFrequency: 'weekly',
     priority: 0.7,
+  }))
+
+  const galleryUrls: MetadataRoute.Sitemap = galleryAlbums.map((album) => ({
+    url: `${baseUrl}/gallery/${album.slug}`,
+    lastModified: album.updatedAt ? new Date(album.updatedAt) : new Date(),
+    changeFrequency: 'monthly',
+    priority: 0.6,
   }))
 
   return [
@@ -74,5 +85,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
     ...eventUrls,
     ...projectUrls,
+    ...galleryUrls,
   ]
 }
