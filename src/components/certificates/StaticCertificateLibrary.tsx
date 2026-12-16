@@ -20,11 +20,28 @@ interface StaticCertificate {
   url: string;
 }
 
+interface CertificateParticipant {
+  name: string;
+  rollNo?: string;
+}
+
+interface CertificateTemplate {
+  imageUrl: string;
+  fontFamily?: string;
+  name: { x: number; y: number; size: number; color: string; visible: boolean };
+}
+
 function isImage(certificate: StaticCertificate) {
   return [".png", ".jpg", ".jpeg", ".webp"].includes(certificate.extension);
 }
 
-export default function StaticCertificateLibrary() {
+export default function StaticCertificateLibrary({
+  template,
+  participants = [],
+}: {
+  template?: CertificateTemplate;
+  participants?: CertificateParticipant[];
+}) {
   const [certificates, setCertificates] = useState<StaticCertificate[]>([]);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
@@ -50,20 +67,83 @@ export default function StaticCertificateLibrary() {
     };
   }, []);
 
+  const canGenerateCertificates = Boolean(template?.imageUrl && participants.length > 0);
+  const canDownload = canGenerateCertificates || certificates.length > 0;
+
+  const canvasToBlob = (canvas: HTMLCanvasElement) =>
+    new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error("Could not create certificate image"));
+      }, "image/png");
+    });
+
+  const loadTemplateImage = (url: string) =>
+    new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.crossOrigin = "anonymous";
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("Could not load the certificate template"));
+      image.src = url;
+    });
+
+  const generatedFileName = (participant: CertificateParticipant, index: number) => {
+    const id = participant.rollNo?.trim() || `participant-${String(index + 1).padStart(3, "0")}`;
+    return rollNumberFileName({ id, extension: ".png" });
+  };
+
+  const addGeneratedCertificates = async (zip: JSZip) => {
+    if (!template?.imageUrl || participants.length === 0) return;
+
+    const image = await loadTemplateImage(template.imageUrl);
+    await document.fonts.ready;
+
+    for (const [index, participant] of participants.entries()) {
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth || image.width;
+      canvas.height = image.naturalHeight || image.height;
+
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Could not create certificate canvas");
+
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+      if (template.name.visible && participant.name) {
+        const fontFamily = template.fontFamily || "Cormorant Garamond";
+        const fontStyle = fontFamily === "Montserrat" ? "600" : "italic 600";
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.font = `${fontStyle} ${template.name.size}px '${fontFamily}', sans-serif`;
+        context.fillStyle = template.name.color;
+        context.fillText(
+          participant.name,
+          template.name.x * canvas.width,
+          template.name.y * canvas.height,
+        );
+      }
+
+      zip.file(generatedFileName(participant, index), await canvasToBlob(canvas));
+    }
+  };
+
   const downloadZip = async () => {
-    if (certificates.length === 0) return;
+    if (!canDownload) return;
 
     setDownloading(true);
     try {
       const zip = new JSZip();
 
-      await Promise.all(
-        certificates.map(async (certificate) => {
-          const response = await fetch(certificate.url);
-          if (!response.ok) throw new Error(`Could not download ${certificate.fileName}`);
-          zip.file(rollNumberFileName(certificate), await response.blob());
-        }),
-      );
+      if (canGenerateCertificates) {
+        await addGeneratedCertificates(zip);
+      } else {
+        await Promise.all(
+          certificates.map(async (certificate) => {
+            const response = await fetch(certificate.url);
+            if (!response.ok) throw new Error(`Could not download ${certificate.fileName}`);
+            zip.file(rollNumberFileName(certificate), await response.blob());
+          }),
+        );
+      }
 
       // STORE keeps every original PDF/image byte unchanged and avoids needless
       // client CPU work for already-compressed certificate assets.
@@ -93,13 +173,15 @@ export default function StaticCertificateLibrary() {
             <h2 className="text-lg font-bold text-white">Published Certificates</h2>
           </div>
           <p className="text-sm text-white/50 mt-1">
-            Files are read directly from <code className="text-orange-300/80">public/certificates/battleground</code>.
+            {canGenerateCertificates
+              ? `Generate ${participants.length} certificates from the current template, named by roll number.`
+              : <>Files are read directly from <code className="text-orange-300/80">public/certificates/battleground</code>.</>}
           </p>
         </div>
         <button
           type="button"
           onClick={downloadZip}
-          disabled={downloading || certificates.length === 0}
+          disabled={downloading || !canDownload}
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-500 text-black font-bold text-sm hover:bg-orange-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shrink-0"
         >
           {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Archive className="w-4 h-4" />}
@@ -115,7 +197,11 @@ export default function StaticCertificateLibrary() {
         <div className="rounded-xl border border-dashed border-white/10 px-5 py-8 text-center">
           <FileText className="w-8 h-8 mx-auto mb-2 text-white/20" />
           <p className="text-sm text-white/60">No certificate files found yet.</p>
-          <p className="text-xs text-white/35 mt-1">Add PNG, JPG, WebP, or PDF files to the public folder above.</p>
+          <p className="text-xs text-white/35 mt-1">
+            {canGenerateCertificates
+              ? "Upload the generated PNG files to public/certificates/battleground before deploying."
+              : "Add PNG, JPG, WebP, or PDF files to the public folder above."}
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
