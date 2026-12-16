@@ -12,6 +12,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { rollNumberFileName } from "@/lib/certificateFileName";
+import { canvasToPdfBlob } from "@/lib/createCertificatePdf";
 
 interface StaticCertificate {
   id: string;
@@ -45,6 +46,7 @@ export default function StaticCertificateLibrary({
   const [certificates, setCertificates] = useState<StaticCertificate[]>([]);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
+  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -67,16 +69,14 @@ export default function StaticCertificateLibrary({
     };
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+    };
+  }, [downloadUrl]);
+
   const canGenerateCertificates = Boolean(template?.imageUrl && participants.length > 0);
   const canDownload = canGenerateCertificates || certificates.length > 0;
-
-  const canvasToBlob = (canvas: HTMLCanvasElement) =>
-    new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((blob) => {
-        if (blob) resolve(blob);
-        else reject(new Error("Could not create certificate image"));
-      }, "image/png");
-    });
 
   const loadTemplateImage = (url: string) =>
     new Promise<HTMLImageElement>((resolve, reject) => {
@@ -89,7 +89,7 @@ export default function StaticCertificateLibrary({
 
   const generatedFileName = (participant: CertificateParticipant, index: number) => {
     const id = participant.rollNo?.trim() || `participant-${String(index + 1).padStart(3, "0")}`;
-    return rollNumberFileName({ id, extension: ".png" });
+    return rollNumberFileName({ id, extension: ".pdf" });
   };
 
   const addGeneratedCertificates = async (zip: JSZip) => {
@@ -122,7 +122,7 @@ export default function StaticCertificateLibrary({
         );
       }
 
-      zip.file(generatedFileName(participant, index), await canvasToBlob(canvas));
+      zip.file(generatedFileName(participant, index), await canvasToPdfBlob(canvas));
     }
   };
 
@@ -149,6 +149,10 @@ export default function StaticCertificateLibrary({
       // client CPU work for already-compressed certificate assets.
       const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
       const objectUrl = URL.createObjectURL(blob);
+      setDownloadUrl((previousUrl) => {
+        if (previousUrl) URL.revokeObjectURL(previousUrl);
+        return objectUrl;
+      });
       const link = document.createElement("a");
       link.href = objectUrl;
       link.download = "battleground-certificates.zip";
@@ -187,6 +191,15 @@ export default function StaticCertificateLibrary({
           {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Archive className="w-4 h-4" />}
           {downloading ? "Creating ZIP..." : "Download All (.zip)"}
         </button>
+        {downloadUrl && !downloading && (
+          <a
+            href={downloadUrl}
+            download="battleground-certificates.zip"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-orange-400/40 px-4 py-2.5 text-sm font-bold text-orange-300 transition-colors hover:bg-orange-500/10"
+          >
+            <Download className="h-4 w-4" /> Download ZIP link
+          </a>
+        )}
       </div>
 
       {loading ? (
@@ -199,7 +212,7 @@ export default function StaticCertificateLibrary({
           <p className="text-sm text-white/60">No certificate files found yet.</p>
           <p className="text-xs text-white/35 mt-1">
             {canGenerateCertificates
-              ? "Upload the generated PNG files to public/certificates/battleground before deploying."
+              ? "Upload the generated PDF files to public/certificates/battleground before deploying."
               : "Add PNG, JPG, WebP, or PDF files to the public folder above."}
           </p>
         </div>
