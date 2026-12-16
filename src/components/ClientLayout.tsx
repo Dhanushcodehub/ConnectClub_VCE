@@ -17,19 +17,25 @@ const ConnectAIChat = dynamic(
 export function ClientLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isPortal = pathname.startsWith("/admin") || pathname.startsWith("/member") || pathname.startsWith("/connect-ai") || pathname.startsWith("/feedback");
+  const isCertificatePage = pathname.startsWith("/certificates/battleground");
+  const hideSiteChrome = isPortal || isCertificatePage;
+
+  if (isCertificatePage) {
+    return <main className="flex-1 flex flex-col relative z-0">{children}</main>;
+  }
 
   return (
     <AuthProvider>
       <NotificationProvider>
         <Preloader />
-        {!isPortal && <Navbar />}
+        {!hideSiteChrome && <Navbar />}
         
         <main className="flex-1 flex flex-col relative z-0">
           <GlobalChatListener />
           {children}
         </main>
         
-        {!isPortal && <Footer />}
+        {!hideSiteChrome && <Footer />}
         <ConnectAIChat />
       </NotificationProvider>
     </AuthProvider>

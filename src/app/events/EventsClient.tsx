@@ -352,12 +352,12 @@ export default function EventsClient({ initialEvents }: { initialEvents: Connect
                 <div className="absolute top-4 left-4 z-20 flex gap-2">
                   <span
                     className={cn(
-                      "px-2.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest backdrop-blur-md border",
+                      "px-2.5 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest border",
                       event.status === "Upcoming"
-                        ? "bg-primary/20 text-primary border-primary/30"
+                        ? "bg-[#150b24]/90 text-primary border-primary/30"
                         : event.status === "Ongoing"
-                        ? "bg-green-500/20 text-green-400 border-green-500/30"
-                        : "bg-zinc-800/80 text-zinc-400 border-zinc-700/50"
+                        ? "bg-[#0a1f12]/90 text-green-400 border-green-500/30"
+                        : "bg-zinc-900/90 text-zinc-400 border-zinc-700/50"
                     )}
                   >
                     {event.status}

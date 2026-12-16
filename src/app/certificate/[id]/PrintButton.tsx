@@ -3,7 +3,14 @@
 import React, { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 
-export default function PrintButton({ config, userName, userBranch }: { config: any, userName: string, userBranch: string }) {
+interface PrintCertificateConfig {
+  imageUrl: string;
+  fontFamily?: string;
+  name?: { x: number; y: number; size: number; color: string; visible: boolean };
+  branch?: { x: number; y: number; size: number; color: string; visible: boolean };
+}
+
+export default function PrintButton({ config, userName, userBranch, showBranch = true }: { config: PrintCertificateConfig, userName: string, userBranch: string, showBranch?: boolean }) {
   const [downloading, setDownloading] = useState(false);
 
   const handleDownload = async () => {
@@ -33,20 +40,22 @@ export default function PrintButton({ config, userName, userBranch }: { config: 
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
       // Load fonts
-      await (document as any).fonts.ready;
+      await document.fonts.ready;
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
       // 5. Draw Name
       if (config.name?.visible && userName) {
-        ctx.font = `italic 600 ${config.name.size}px 'Cormorant Garamond', Georgia, serif`;
+        const fontFamily = config.fontFamily || "Cormorant Garamond";
+        const fontStyle = fontFamily === "Montserrat" ? "600" : "italic 600";
+        ctx.font = `${fontStyle} ${config.name.size}px '${fontFamily}', Georgia, serif`;
         ctx.fillStyle = config.name.color;
         ctx.fillText(userName, config.name.x * canvas.width, config.name.y * canvas.height);
       }
 
       // 6. Draw Branch
-      if (config.branch?.visible && userBranch) {
+      if (showBranch && config.branch?.visible && userBranch) {
         ctx.font = `400 ${config.branch.size}px sans-serif`;
         ctx.fillStyle = config.branch.color;
         ctx.fillText(userBranch, config.branch.x * canvas.width, config.branch.y * canvas.height);

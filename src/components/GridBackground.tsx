@@ -3,10 +3,7 @@
 import { useEffect, useRef } from "react";
 
 export function GridBackground() {
-  const spotlightRef = useRef<HTMLDivElement>(null);
   const orbRef = useRef<HTMLDivElement>(null);
-  const rafRef = useRef<number>(0);
-  const posRef = useRef({ x: -9999, y: -9999 });
 
   useEffect(() => {
     const isTouchOrReduced =
@@ -14,78 +11,80 @@ export function GridBackground() {
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (isTouchOrReduced) return;
 
-    const handleMouseMove = (e: MouseEvent) => {
-      posRef.current = { x: e.clientX, y: e.clientY };
-    };
+    let rafId = 0;
+    let latestX = -9999;
+    let latestY = -9999;
 
-    const tick = () => {
-      const { x, y } = posRef.current;
-      if (spotlightRef.current) {
-        const gradient = `radial-gradient(400px circle at ${x}px ${y}px, black, transparent)`;
-        spotlightRef.current.style.webkitMaskImage = gradient;
-        spotlightRef.current.style.maskImage = gradient;
-      }
+    const applyPosition = () => {
+      rafId = 0;
       if (orbRef.current) {
-        orbRef.current.style.left = `${x}px`;
-        orbRef.current.style.top = `${y}px`;
-      }
-      rafRef.current = requestAnimationFrame(tick);
-    };
-
-    window.addEventListener("mousemove", handleMouseMove, { passive: true });
-    rafRef.current = requestAnimationFrame(tick);
-
-    // Don't repaint forever while the cursor is idle — stop the rAF loop
-    // until the next move. Cuts constant GPU/CPU work on static pages.
-    let idleTimer: ReturnType<typeof setTimeout> | undefined;
-    const armIdleStop = () => {
-      if (idleTimer) clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => {
-        if (rafRef.current) {
-          cancelAnimationFrame(rafRef.current);
-          rafRef.current = 0;
+        orbRef.current.style.transform = `translate3d(${latestX - 240}px, ${latestY - 240}px, 0)`;
+        if (orbRef.current.style.opacity !== "1") {
+          orbRef.current.style.opacity = "1";
         }
-      }, 4000);
-    };
-    const wakeOnMove = () => {
-      if (!rafRef.current) {
-        rafRef.current = requestAnimationFrame(tick);
       }
-      armIdleStop();
     };
-    window.addEventListener("mousemove", wakeOnMove, { passive: true });
-    armIdleStop();
+
+    const handlePointerMove = (e: PointerEvent) => {
+      latestX = e.clientX;
+      latestY = e.clientY;
+      if (!rafId) {
+        rafId = requestAnimationFrame(applyPosition);
+      }
+    };
+
+    const handlePointerLeave = () => {
+      if (orbRef.current) {
+        orbRef.current.style.opacity = "0";
+      }
+    };
+
+    window.addEventListener("pointermove", handlePointerMove, { passive: true });
+    document.addEventListener("mouseleave", handlePointerLeave, { passive: true });
 
     return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
-      window.removeEventListener("mousemove", wakeOnMove);
-      if (idleTimer) clearTimeout(idleTimer);
-      cancelAnimationFrame(rafRef.current);
+      window.removeEventListener("pointermove", handlePointerMove);
+      document.removeEventListener("mouseleave", handlePointerLeave);
+      if (rafId) cancelAnimationFrame(rafId);
     };
   }, []);
 
   return (
-    <div className="fixed inset-0 pointer-events-none z-[-1] bg-background overflow-hidden">
-
-      {/* Base Grid (Static) */}
+    <div
+      className="fixed inset-0 pointer-events-none z-[-1] bg-background overflow-hidden"
+      style={{ contain: "strict" }}
+    >
+      {/* Base Grid (Static, cached GPU layer) */}
       <div className="absolute inset-0 bg-grid-pattern" />
 
-      {/* Interactive Cursor Spotlight Grid — DOM updated via ref, no re-renders */}
-      <div
-        ref={spotlightRef}
-        className="absolute inset-0 bg-grid-pattern-light"
-      />
-
-      {/* Cursor Glow Orb — DOM updated via ref */}
+      {/* Cursor Glow Orb — pure GPU translate3d + radial-gradient (zero filter blur / mask repaint) */}
       <div
         ref={orbRef}
-        className="absolute w-[500px] h-[500px] bg-primary/5 rounded-full blur-[100px] -translate-x-1/2 -translate-y-1/2 mix-blend-screen pointer-events-none"
-        style={{ left: -9999, top: -9999 }}
+        className="absolute top-0 left-0 w-[480px] h-[480px] rounded-full pointer-events-none transition-opacity duration-300"
+        style={{
+          opacity: 0,
+          willChange: "transform",
+          background:
+            "radial-gradient(circle, rgba(147, 51, 234, 0.11) 0%, rgba(147, 51, 234, 0.035) 42%, transparent 70%)",
+          transform: "translate3d(-9999px, -9999px, 0)",
+        }}
       />
 
-      {/* Static Glowing Orbs (Ambiance) */}
-      <div className="absolute top-[-20%] left-[-10%] w-[50vw] h-[50vw] rounded-full bg-primary/20 blur-[120px] mix-blend-screen animate-pulse-slow" />
-      <div className="absolute bottom-[-20%] right-[-10%] w-[60vw] h-[60vw] rounded-full bg-secondary/10 blur-[150px] mix-blend-screen animate-pulse-slow delay-1000" />
+      {/* Ambient corner glows — smooth radial gradients instead of expensive 150px CSS blur filters */}
+      <div
+        className="absolute top-[-22%] left-[-12%] w-[55vw] h-[55vw] rounded-full pointer-events-none"
+        style={{
+          background:
+            "radial-gradient(circle, rgba(147, 51, 234, 0.16) 0%, rgba(147, 51, 234, 0.05) 42%, transparent 72%)",
+        }}
+      />
+      <div
+        className="absolute bottom-[-22%] right-[-12%] w-[60vw] h-[60vw] rounded-full pointer-events-none"
+        style={{
+          background:
+            "radial-gradient(circle, rgba(168, 85, 247, 0.10) 0%, rgba(168, 85, 247, 0.03) 45%, transparent 72%)",
+        }}
+      />
     </div>
   );
 }

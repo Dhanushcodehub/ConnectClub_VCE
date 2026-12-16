@@ -75,6 +75,7 @@ export function WhyConnect() {
           variants={staggerContainer}
           initial="hidden"
           whileInView="visible"
+          viewport={viewportOnce}
           className="col-span-4 md:col-span-6 lg:col-span-12 mb-14"
         >
           <motion.div variants={fadeUp} className="flex items-center gap-3 mb-4">

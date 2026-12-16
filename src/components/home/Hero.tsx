@@ -89,7 +89,7 @@ export function Hero() {
     >
 
       {/* Solid background layer for mix-blend-mode to resolve against */}
-      <div className="absolute inset-0 bg-background z-[min(-2)] pointer-events-none" style={{ zIndex: -2 }} />
+      <div className="absolute inset-0 bg-background -z-[2] pointer-events-none" />
 
       {/* Interactive Grid Background */}
       <BackgroundClient />
@@ -99,7 +99,7 @@ export function Hero() {
 
         {/* ── LEFT: content aligned to left ─── */}
         <motion.div
-          style={shouldReduceMotion ? undefined : { y: leftY, opacity }}
+          style={shouldReduceMotion ? undefined : { y: leftY, opacity, willChange: "transform, opacity" }}
           variants={staggerContainer}
           initial={shouldReduceMotion ? false : "hidden"}
           animate="visible"
@@ -117,28 +117,8 @@ export function Hero() {
             }}
             className="mb-4 sm:mb-5 md:mb-6 max-w-full"
           >
-            <span className="inline-flex items-center gap-2 px-2.5 sm:px-3 md:px-4 py-1.5 md:py-2 rounded-md border border-white/10 bg-[#0D0F1A]/85 backdrop-blur-md text-[9px] sm:text-[10px] md:text-label font-bold tracking-[0.12em] sm:tracking-widest uppercase text-white/70 shadow-lg max-w-full">
-              <motion.span
-                className="w-1.5 h-1.5 shrink-0 rounded-md bg-emerald-400"
-                animate={
-                  shouldReduceMotion
-                    ? undefined
-                    : {
-                        scale: [1, 1.25, 1],
-                        opacity: [0.7, 1, 0.7],
-                        boxShadow: [
-                          "0 0 0px rgba(52, 211, 153, 0.4)",
-                          "0 0 8px rgba(52, 211, 153, 0.8)",
-                          "0 0 0px rgba(52, 211, 153, 0.4)",
-                        ],
-                      }
-                }
-                transition={{
-                  duration: 2,
-                  repeat: Infinity,
-                  ease: "easeInOut",
-                }}
-              />
+            <span className="inline-flex items-center gap-2 px-2.5 sm:px-3 md:px-4 py-1.5 md:py-2 rounded-md border border-white/10 bg-[#0D0F1A]/90 text-[9px] sm:text-[10px] md:text-label font-bold tracking-[0.12em] sm:tracking-widest uppercase text-white/70 shadow-lg max-w-full">
+              <span className="w-1.5 h-1.5 shrink-0 rounded-md bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.65)] animate-pulse" />
               <span className="truncate">STUDENT TECHNOLOGY CLUB · VCE</span>
             </span>
           </motion.div>

@@ -105,7 +105,7 @@ function MarqueeRow({
 
             {/* Media Type Badge */}
             <div className="absolute top-3 right-3 z-10 opacity-0 group-hover:opacity-100 translate-y-1 group-hover:translate-y-0 transition-all duration-300">
-              <div className="px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 flex items-center gap-1.5 text-white/90">
+              <div className="px-2.5 py-1 rounded-lg bg-black/75 border border-white/10 flex items-center gap-1.5 text-white/90">
                 {item.type === "video" ? (
                   <>
                     <Film className="w-3 h-3" />
@@ -137,7 +137,7 @@ function MarqueeRow({
 
             {/* Center icon */}
             <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 scale-75 group-hover:scale-100 transition-all duration-300 ease-out pointer-events-none">
-              <div className="w-12 h-12 rounded-full bg-white/10 backdrop-blur-xl flex items-center justify-center border border-white/25 shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
+              <div className="w-12 h-12 rounded-full bg-black/60 flex items-center justify-center border border-white/25 shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
                 {item.type === "video" ? (
                   <Play className="w-5 h-5 text-white ml-0.5" />
                 ) : (
@@ -190,9 +190,9 @@ export default function GalleryPage() {
   /* Body scroll lock */
   useEffect(() => {
     if (selectedMedia) document.body.style.overflow = "hidden";
-    else document.body.style.overflow = "unset";
+    else document.body.style.overflow = "";
     return () => {
-      document.body.style.overflow = "unset";
+      document.body.style.overflow = "";
     };
   }, [selectedMedia]);
 

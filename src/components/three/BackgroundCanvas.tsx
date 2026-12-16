@@ -11,20 +11,19 @@ function InfiniteGrid({ reducedMotion }: { reducedMotion: boolean }) {
 
   useFrame((_, delta) => {
     if (reducedMotion || !gridRef.current) return;
-    // Move the grid towards the camera to create infinite forward motion
-    gridRef.current.position.z += delta * 4; // speed of grid
+    // Clamp delta so tab-switch/scroll resume never causes a huge jump
+    const dt = Math.min(delta, 0.05);
+    gridRef.current.position.z += dt * 4;
 
-    // Reset position to loop seamlessly.
-    // The grid size is 200 with 100 divisions. So each grid cell is 200/100 = 2 units.
     if (gridRef.current.position.z > 2) {
       gridRef.current.position.z = 0;
     }
   });
 
   return (
-    <gridHelper 
+    <gridHelper
       ref={gridRef}
-      args={[200, 100, "#0066FF", "#002266"]} // size, divisions, center color, grid color
+      args={[200, 90, "#0066FF", "#002266"]}
       position={[0, -6, 0]}
     />
   );
@@ -43,9 +42,9 @@ function CyberDots({ count, reducedMotion }: { count: number; reducedMotion: boo
   const geo = useMemo(() => {
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      positions[i * 3]     = (seededUnit(i * 3 + 1) - 0.5) * 100; // x spread
-      positions[i * 3 + 1] = (seededUnit(i * 3 + 2) - 0.5) * 50;  // y spread
-      positions[i * 3 + 2] = (seededUnit(i * 3 + 3) - 0.5) * 100; // z spread
+      positions[i * 3] = (seededUnit(i * 3 + 1) - 0.5) * 100;
+      positions[i * 3 + 1] = (seededUnit(i * 3 + 2) - 0.5) * 50;
+      positions[i * 3 + 2] = (seededUnit(i * 3 + 3) - 0.5) * 100;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(positions, 3));
@@ -54,10 +53,10 @@ function CyberDots({ count, reducedMotion }: { count: number; reducedMotion: boo
 
   useFrame((_, delta) => {
     if (reducedMotion || !pointsRef.current) return;
-    pointsRef.current.rotation.y += delta * 0.02; // slow rotation
-    pointsRef.current.position.z += delta * 2; // slow movement towards user
+    const dt = Math.min(delta, 0.05);
+    pointsRef.current.rotation.y += dt * 0.02;
+    pointsRef.current.position.z += dt * 2;
 
-    // Reset if it gets too close to keep them flowing
     if (pointsRef.current.position.z > 50) {
       pointsRef.current.position.z = -50;
     }
@@ -74,17 +73,20 @@ function CyberDots({ count, reducedMotion }: { count: number; reducedMotion: boo
 function BGScene({ dotCount, reducedMotion }: { dotCount: number; reducedMotion: boolean }) {
   return (
     <>
-      <fog attach="fog" args={["#000000", 10, 50]} /> {/* Fade to pitch black in the distance */}
+      <fog attach="fog" args={["#000000", 10, 50]} />
       <InfiniteGrid reducedMotion={reducedMotion} />
       <CyberDots count={dotCount} reducedMotion={reducedMotion} />
     </>
   );
 }
 
-// ─── Exported canvas (fixed, full-screen, behind everything) ─────────────────
+// ─── Exported canvas (auto-pauses when scrolled off-screen or tab hidden) ──────
 export function BackgroundCanvas() {
+  const containerRef = useRef<HTMLDivElement>(null);
   const shouldReduceMotion = Boolean(useReducedMotion());
   const [isMobile, setIsMobile] = useState(false);
+  const [isVisible, setIsVisible] = useState(true);
+  const [isTabActive, setIsTabActive] = useState(true);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
@@ -94,16 +96,43 @@ export function BackgroundCanvas() {
     return () => mq.removeEventListener("change", update);
   }, []);
 
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => setIsVisible(entry.isIntersecting),
+      { rootMargin: "120px 0px" }
+    );
+    observer.observe(el);
+
+    const onVisibilityChange = () => setIsTabActive(!document.hidden);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
+
+  const shouldRun = !shouldReduceMotion && isVisible && isTabActive;
+
   return (
-    <Canvas
-      camera={{ position: [0, 0, 10], fov: 60 }}
-      gl={{ antialias: !isMobile, alpha: true, powerPreference: "high-performance" }}
-      dpr={isMobile ? [1, 1.25] : [1, 1.5]}
-      frameloop={shouldReduceMotion ? "demand" : "always"}
-      style={{ position: "absolute", inset: 0, zIndex: -1, pointerEvents: "none" }}
+    <div
+      ref={containerRef}
+      className="absolute inset-0 -z-[1] pointer-events-none"
+      aria-hidden="true"
     >
-      <ambientLight intensity={0.5} />
-      <BGScene dotCount={isMobile ? 600 : 1500} reducedMotion={shouldReduceMotion} />
-    </Canvas>
+      <Canvas
+        camera={{ position: [0, 0, 10], fov: 60 }}
+        gl={{ antialias: !isMobile, alpha: true, powerPreference: "high-performance" }}
+        dpr={isMobile ? 1 : [1, 1.25]}
+        frameloop={shouldRun ? "always" : "never"}
+        style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
+      >
+        <ambientLight intensity={0.5} />
+        <BGScene dotCount={isMobile ? 350 : 900} reducedMotion={shouldReduceMotion} />
+      </Canvas>
+    </div>
   );
 }

@@ -11,16 +11,17 @@ import {
   ChevronLeft,
   Loader2,
   Type,
-  Send
+  ExternalLink
 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/lib/contexts/AuthContext";
-import { issueBattlegroundCertificates } from "../issue-action";
+import StaticCertificateLibrary from "@/components/certificates/StaticCertificateLibrary";
 
 interface TemplateConfig {
   imageUrl: string;
   name: { x: number; y: number; size: number; color: string; visible: boolean };
   branch: { x: number; y: number; size: number; color: string; visible: boolean };
+  fontFamily?: string;
 }
 
 interface Participant {
@@ -29,7 +30,6 @@ interface Participant {
   rollNo?: string;
   email?: string;
   branch?: string;
-  teamName?: string;
   role?: string;
   bgId?: string;
 }
@@ -38,7 +38,15 @@ const DEFAULT_CONFIG: TemplateConfig = {
   imageUrl: "",
   name: { x: 0.5, y: 0.4, size: 56, color: "#1a1a1a", visible: true },
   branch: { x: 0.5, y: 0.5, size: 24, color: "#666666", visible: true },
+  fontFamily: "Cormorant Garamond",
 };
+
+const FONT_OPTIONS = [
+  { label: "Cormorant Garamond", value: "Cormorant Garamond" },
+  { label: "Playfair Display", value: "Playfair Display" },
+  { label: "Libre Baskerville", value: "Libre Baskerville" },
+  { label: "Montserrat", value: "Montserrat" },
+];
 
 function isColorDark(hexOrRgb: string): boolean {
   if (!hexOrRgb) return true;
@@ -218,7 +226,6 @@ export default function BattlegroundCertificateStudio() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [issuing, setIssuing] = useState(false);
   
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [previewIndex, setPreviewIndex] = useState(0);
@@ -253,16 +260,15 @@ export default function BattlegroundCertificateStudio() {
 
         if (isMounted) {
           const allRegistrations = Array.isArray(data.data) ? data.data : [];
-          // Only verified teams that marked attendance
-          const eligibleTeams = allRegistrations.filter((reg: any) => reg.status === "verified" && reg.attendance === true);
-          
           const flatParticipants: Participant[] = [];
-          eligibleTeams.forEach((team: any) => {
+           // Certificates are prepared for every participant in the Battleground
+           // registration database. Payment verification and attendance do not
+           // remove a lead or member from the certificate preview.
+           allRegistrations.forEach((team: any) => {
             if (team.leadName) {
               flatParticipants.push({
                 name: team.leadName,
                 rollNo: team.leadRollNo,
-                teamName: team.teamName,
                 role: "Lead",
                 bgId: team.bgId
               });
@@ -273,7 +279,6 @@ export default function BattlegroundCertificateStudio() {
                   flatParticipants.push({
                     name: m.name,
                     rollNo: m.roll || m.rollNo,
-                    teamName: team.teamName,
                     role: "Member",
                     bgId: team.bgId
                   });
@@ -301,7 +306,7 @@ export default function BattlegroundCertificateStudio() {
     if (!document.getElementById(fontLinkId)) {
       const link = document.createElement('link');
       link.id = fontLinkId;
-      link.href = 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600&display=swap';
+      link.href = 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600&family=Libre+Baskerville:ital,wght@0,400;1,400&family=Montserrat:wght@500;600;700&family=Playfair+Display:ital,wght@0,600;1,600&display=swap';
       link.rel = 'stylesheet';
       document.head.appendChild(link);
 
@@ -357,17 +362,13 @@ export default function BattlegroundCertificateStudio() {
     ctx.textBaseline = "middle";
 
     if (config.name.visible && currentParticipant.name) {
-      ctx.font = `italic 600 ${config.name.size}px 'Cormorant Garamond', serif`;
+      const fontFamily = config.fontFamily || DEFAULT_CONFIG.fontFamily;
+      const fontStyle = fontFamily === "Montserrat" ? "600" : "italic 600";
+      ctx.font = `${fontStyle} ${config.name.size}px '${fontFamily}', sans-serif`;
       ctx.fillStyle = config.name.color;
       ctx.fillText(currentParticipant.name, config.name.x * canvas.width, config.name.y * canvas.height);
     }
 
-    if (config.branch.visible && currentParticipant.teamName) {
-      ctx.font = `400 ${config.branch.size}px sans-serif`;
-      ctx.fillStyle = config.branch.color;
-      // Using Team Name instead of Branch
-      ctx.fillText(currentParticipant.teamName, config.branch.x * canvas.width, config.branch.y * canvas.height);
-    }
   };
 
   useEffect(() => {
@@ -434,28 +435,6 @@ export default function BattlegroundCertificateStudio() {
     }
   };
 
-  const handleIssueCertificates = async () => {
-    if (!config.imageUrl) {
-      toast.error("Please save a template first");
-      return;
-    }
-    
-    if (!window.confirm(`Issue certificates to ${participants.length} Battlegrounds participants (Verified Teams with Attendance)?`)) {
-      return;
-    }
-
-    setIssuing(true);
-    try {
-      const result = await issueBattlegroundCertificates();
-      if (result.success) toast.success(result.message);
-      else toast.error(result.message);
-    } catch (error: any) {
-      toast.error("Error issuing certificates: " + error.message);
-    } finally {
-      setIssuing(false);
-    }
-  };
-
   if (loading) {
     return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-orange-500" /></div>;
   }
@@ -466,7 +445,7 @@ export default function BattlegroundCertificateStudio() {
       <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
         <div>
           <h1 className="text-2xl font-bold font-display text-white">Certificate Studio - Battlegrounds</h1>
-          <p className="text-white/60 text-sm">Design and issue certificates for all team participants</p>
+          <p className="text-white/60 text-sm">Design templates and manage certificates published from the public folder</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <Link href={`/admin/event-management/battleground`} className="px-4 py-2 text-sm text-white/70 hover:text-white transition-colors">
@@ -480,14 +459,14 @@ export default function BattlegroundCertificateStudio() {
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             Save Configuration
           </button>
-          <button 
-            onClick={handleIssueCertificates}
-            disabled={issuing || !config.imageUrl || participants.length === 0}
-            className="flex items-center gap-2 px-5 py-2.5 bg-white/10 text-white font-bold rounded-lg hover:bg-white/20 border border-white/20 disabled:opacity-50 transition-colors"
+          <Link
+            href="/certificates/battleground"
+            target="_blank"
+            className="flex items-center gap-2 px-5 py-2.5 bg-white/10 text-white font-bold rounded-lg hover:bg-white/20 border border-white/20 transition-colors"
           >
-            {issuing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-            Issue Certificates
-          </button>
+            <ExternalLink className="w-4 h-4" />
+            Open Certificate Page
+          </Link>
         </div>
       </div>
 
@@ -554,44 +533,16 @@ export default function BattlegroundCertificateStudio() {
                 onChange={(e) => setConfig({ ...config, name: { ...config.name, color: e.target.value } })}
                 className="w-full h-10 rounded cursor-pointer bg-transparent border border-white/10 p-1" />
             </div>
-          </div>
-
-          <div className="bg-[#111114] border border-white/5 p-5 rounded-xl space-y-4">
-            <div className="flex items-center justify-between mb-2">
-              <h2 className="text-sm font-bold text-orange-500 flex items-center gap-2 uppercase tracking-wider">
-                <Type className="w-4 h-4" /> Team Name Field
-              </h2>
-              <input 
-                type="checkbox" 
-                checked={config.branch.visible} 
-                onChange={(e) => setConfig({ ...config, branch: { ...config.branch, visible: e.target.checked } })}
-                className="accent-orange-500 w-4 h-4"
-              />
-            </div>
-            
-            <div className="space-y-1">
-              <label className="text-xs text-white/50 uppercase tracking-widest font-bold">X Position ({config.branch.x.toFixed(2)})</label>
-              <input type="range" min="0" max="1" step="0.01" value={config.branch.x} 
-                onChange={(e) => setConfig({ ...config, branch: { ...config.branch, x: parseFloat(e.target.value) } })}
-                className="w-full accent-orange-500" />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs text-white/50 uppercase tracking-widest font-bold">Y Position ({config.branch.y.toFixed(2)})</label>
-              <input type="range" min="0" max="1" step="0.01" value={config.branch.y} 
-                onChange={(e) => setConfig({ ...config, branch: { ...config.branch, y: parseFloat(e.target.value) } })}
-                className="w-full accent-orange-500" />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs text-white/50 uppercase tracking-widest font-bold">Size ({config.branch.size}px)</label>
-              <input type="range" min="10" max="100" step="1" value={config.branch.size} 
-                onChange={(e) => setConfig({ ...config, branch: { ...config.branch, size: parseInt(e.target.value) } })}
-                className="w-full accent-orange-500" />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs text-white/50 uppercase tracking-widest font-bold">Color</label>
-              <input type="color" value={config.branch.color} 
-                onChange={(e) => setConfig({ ...config, branch: { ...config.branch, color: e.target.value } })}
-                className="w-full h-10 rounded cursor-pointer bg-transparent border border-white/10 p-1" />
+            <div className="space-y-1 pt-1">
+              <label htmlFor="certificate-font" className="text-xs text-white/50 uppercase tracking-widest font-bold">Font style</label>
+              <select
+                id="certificate-font"
+                value={config.fontFamily || DEFAULT_CONFIG.fontFamily}
+                onChange={(e) => setConfig({ ...config, fontFamily: e.target.value })}
+                className="h-10 w-full rounded border border-white/10 bg-black/20 px-3 text-sm text-white outline-none focus:border-orange-500"
+              >
+                {FONT_OPTIONS.map((font) => <option key={font.value} value={font.value} className="bg-[#111114]">{font.label}</option>)}
+              </select>
             </div>
           </div>
 
@@ -624,7 +575,7 @@ export default function BattlegroundCertificateStudio() {
             </div>
           ) : (
             <div className="absolute top-4 right-4 z-10 flex items-center gap-2 bg-black/60 backdrop-blur border border-amber-500/30 text-amber-300 px-4 py-2 rounded-full text-xs font-medium">
-              No verified & attended participants found.
+               No registered participants found.
             </div>
           )}
 
@@ -637,6 +588,8 @@ export default function BattlegroundCertificateStudio() {
         </div>
 
       </div>
+
+      <StaticCertificateLibrary />
     </div>
   );
 }

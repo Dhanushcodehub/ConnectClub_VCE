@@ -177,9 +177,15 @@ export default function ContactPage() {
           className="col-span-full lg:col-span-7 flex justify-center w-full"
         >
           <div className="glass-card p-6 md:p-10 relative overflow-hidden w-full max-w-[600px] lg:max-w-none">
-            {/* Ambient Glows */}
-            <div className="absolute top-0 right-0 w-[400px] h-[400px] bg-primary/10 rounded-full blur-[80px] pointer-events-none -translate-y-1/2 translate-x-1/3" />
-            <div className="absolute bottom-0 left-0 w-[300px] h-[300px] bg-secondary/10 rounded-full blur-[80px] pointer-events-none translate-y-1/2 -translate-x-1/3" />
+            {/* Ambient Glows (radial gradient, zero GPU blur filter) */}
+            <div
+              className="absolute top-0 right-0 w-[400px] h-[400px] rounded-full pointer-events-none -translate-y-1/2 translate-x-1/3"
+              style={{ background: "radial-gradient(circle, rgba(147, 51, 234, 0.14) 0%, transparent 70%)" }}
+            />
+            <div
+              className="absolute bottom-0 left-0 w-[300px] h-[300px] rounded-full pointer-events-none translate-y-1/2 -translate-x-1/3"
+              style={{ background: "radial-gradient(circle, rgba(168, 85, 247, 0.12) 0%, transparent 70%)" }}
+            />
 
             <div className="relative z-10">
               <h3 className="text-2xl md:text-3xl font-black text-white uppercase tracking-tight mb-6">

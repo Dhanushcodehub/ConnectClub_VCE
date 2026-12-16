@@ -152,16 +152,16 @@
   /* ── Glass card ──────────────────────────────────────── */
   .glass-card {
     background: linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 100%);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: 1.25rem;
     box-shadow: 
       0 8px 32px -4px rgba(0, 0, 0, 0.3),
       inset 0 1px 0 0 rgba(255, 255, 255, 0.1);
-    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
-                border-color 0.4s cubic-bezier(0.16, 1, 0.3, 1),
-                box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+                border-color 0.35s cubic-bezier(0.16, 1, 0.3, 1),
+                box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1);
   }
   .glass-card:hover {
     border-color: rgba(147, 51, 234, 0.3);
@@ -313,9 +313,11 @@
 
 .animate-marquee-left {
   animation: marquee-left linear infinite;
+  will-change: transform;
 }
 .animate-marquee-right {
   animation: marquee-right linear infinite;
+  will-change: transform;
 }
 
 /* Pause marquee row on hover */
@@ -337,4 +339,5 @@
 
 .animate-marquee-ltr {
   animation: marquee-ltr 22s linear infinite;
+  will-change: transform;
 }

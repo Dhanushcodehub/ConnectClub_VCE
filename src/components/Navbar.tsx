@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { motion, AnimatePresence, useScroll, useSpring, useTransform } from "framer-motion";
+import { motion, AnimatePresence, useScroll, useSpring, useMotionValueEvent } from "framer-motion";
 import { Menu, X, Sparkles } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -22,25 +22,17 @@ const navLinks = [
 
 export function Navbar() {
   const [openPathname, setOpenPathname] = useState<string | null>(null);
+  const [scrolled, setScrolled] = useState(false);
   const pathname = usePathname();
   const mobileOpen = openPathname === pathname;
 
-  const { scrollY } = useScroll();
-  const { scrollYProgress } = useScroll();
-  const scaleX = useSpring(scrollYProgress, { stiffness: 100, damping: 30, restDelta: 0.001 });
+  const { scrollY, scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 180, damping: 32, restDelta: 0.001 });
 
-  // Size transformations: starts small and widens slightly on scroll
-  const navMaxWidth = useTransform(scrollY, [0, 150], ["1200px", "1300px"]);
-
-  // Premium Smooth scroll transformations
-  const navBg = useTransform(scrollY, [0, 100], ["rgba(9,9,11,0.4)", "rgba(9,9,11,0.85)"]);
-  const navBlur = useTransform(scrollY, [0, 100], ["blur(12px)", "blur(24px)"]);
-  const navBorder = useTransform(scrollY, [0, 100], ["rgba(255,255,255,0.03)", "rgba(255,255,255,0.08)"]);
-  const navShadow = useTransform(
-    scrollY, 
-    [0, 100], 
-    ["0 4px 20px rgba(0,0,0,0.3)", "0 16px 40px -12px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.04)"]
-  );
+  useMotionValueEvent(scrollY, "change", (latest) => {
+    const isScrolled = latest > 32;
+    setScrolled((prev) => (prev === isScrolled ? prev : isScrolled));
+  });
 
   return (
     <>
@@ -60,19 +52,14 @@ export function Navbar() {
           transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: 0.15 }}
           className="w-full pointer-events-auto flex justify-center"
         >
-          {/* Animated glass pill tied directly to scroll */}
-          <motion.div
-            className="w-full mx-auto overflow-visible flex items-center justify-between gap-2 px-3.5 sm:px-5 py-2.5 sm:py-3"
-            style={{ 
-              maxWidth: navMaxWidth,
-              backgroundColor: navBg,
-              backdropFilter: navBlur,
-              borderColor: navBorder,
-              boxShadow: navShadow,
-              borderWidth: "1px",
-              borderStyle: "solid",
-              borderRadius: "1.25rem", // Industry standard balanced radius (not 50%)
-            }}
+          {/* Glass pill — fixed width + GPU-friendly state transition (no per-frame layout/blur thrashing) */}
+          <div
+            className={cn(
+              "w-full max-w-[1260px] mx-auto overflow-visible flex items-center justify-between gap-2 px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-[1.25rem] border backdrop-blur-md transition-[background-color,border-color,box-shadow] duration-300",
+              scrolled
+                ? "bg-[#09090B]/88 border-white/[0.09] shadow-[0_16px_40px_-12px_rgba(0,0,0,0.6),0_0_0_1px_rgba(255,255,255,0.04)]"
+                : "bg-[#09090B]/45 border-white/[0.04] shadow-[0_4px_20px_rgba(0,0,0,0.3)]"
+            )}
           >
             {/* Logo */}
             <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group flex-shrink-0 z-50 relative min-w-0">
@@ -89,13 +76,9 @@ export function Navbar() {
                   Connect
                 </span>
                 <span className="text-secondary font-black text-xl leading-none ml-1.5">Club</span>
-                <motion.span
-                  animate={{ opacity: [1, 0.4, 1] }}
-                  transition={{ duration: 2.5, repeat: Infinity, ease: "easeInOut" }}
-                  className="text-secondary font-black text-xl leading-none"
-                >
+                <span className="text-secondary font-black text-xl leading-none animate-pulse">
                   .
-                </motion.span>
+                </span>
               </div>
             </Link>
 
@@ -166,7 +149,7 @@ export function Navbar() {
                 </AnimatePresence>
               </button>
             </div>
-          </motion.div>
+          </div>
         </motion.header>
       </div>
 
