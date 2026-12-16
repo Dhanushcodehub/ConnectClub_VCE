@@ -11,16 +11,17 @@ import {
   ChevronLeft,
   Loader2,
   Type,
-  Send
+  ExternalLink
 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/lib/contexts/AuthContext";
-// import { issueBattlegroundCertificates } from "../issue-action"; // Will be implemented in issue-action.ts
+import StaticCertificateLibrary from "@/components/certificates/StaticCertificateLibrary";
 
 interface TemplateConfig {
   imageUrl: string;
   name: { x: number; y: number; size: number; color: string; visible: boolean };
   branch: { x: number; y: number; size: number; color: string; visible: boolean };
+  fontFamily?: string;
 }
 
 interface Participant {
@@ -29,7 +30,6 @@ interface Participant {
   rollNo?: string;
   email?: string;
   branch?: string;
-  teamName?: string;
   role?: string;
   bgId?: string;
 }
@@ -38,179 +38,15 @@ const DEFAULT_CONFIG: TemplateConfig = {
   imageUrl: "",
   name: { x: 0.5, y: 0.4, size: 56, color: "#1a1a1a", visible: true },
   branch: { x: 0.5, y: 0.5, size: 24, color: "#666666", visible: true },
+  fontFamily: "Cormorant Garamond",
 };
 
-function isColorDark(hexOrRgb: string): boolean {
-  if (!hexOrRgb) return true;
-  if (hexOrRgb.startsWith("#")) {
-    const hex = hexOrRgb.replace("#", "");
-    const r = parseInt(hex.substring(0, 2), 16) || 0;
-    const g = parseInt(hex.substring(2, 4), 16) || 0;
-    const b = parseInt(hex.substring(4, 6), 16) || 0;
-    return (0.299 * r + 0.587 * g + 0.114 * b) < 128;
-  }
-  return true;
-}
-
-function getRepresentativeColor(
-  colors: [number, number, number][],
-  isDarkText: boolean
-): [number, number, number] {
-  if (colors.length === 0) return isDarkText ? [255, 255, 255] : [17, 17, 24];
-  
-  const sorted = [...colors].sort((a, b) => {
-    const lumA = 0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2];
-    const lumB = 0.299 * b[0] + 0.587 * b[1] + 0.114 * b[2];
-    return isDarkText ? lumB - lumA : lumA - lumB;
-  });
-
-  const bestHalf = sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 2)));
-  const avg = bestHalf.reduce(
-    (acc, c) => [acc[0] + c[0], acc[1] + c[1], acc[2] + c[2]],
-    [0, 0, 0]
-  );
-  return [
-    Math.round(avg[0] / bestHalf.length),
-    Math.round(avg[1] / bestHalf.length),
-    Math.round(avg[2] / bestHalf.length),
-  ];
-}
-
-function getAreaBackgroundColor(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  w: number,
-  h: number,
-  canvasWidth: number,
-  canvasHeight: number,
-  textColor: string
-): { topColor: string; bottomColor: string } {
-  const isDark = isColorDark(textColor);
-  const fallback = isDark ? "rgb(255, 255, 255)" : "rgb(17, 17, 24)";
-
-  try {
-    const halfW = w / 2;
-    const halfH = h / 2;
-    
-    const yTop = Math.max(0, Math.min(canvasHeight - 1, Math.round(cy - halfH - 4)));
-    const yBottom = Math.max(0, Math.min(canvasHeight - 1, Math.round(cy + halfH + 4)));
-    
-    const samplePointsX = [
-      Math.round(cx - halfW * 0.4),
-      Math.round(cx - halfW * 0.2),
-      Math.round(cx),
-      Math.round(cx + halfW * 0.2),
-      Math.round(cx + halfW * 0.4),
-    ].filter((x) => x >= 0 && x < canvasWidth);
-
-    const topColors: [number, number, number][] = [];
-    const bottomColors: [number, number, number][] = [];
-
-    for (const sx of samplePointsX) {
-      const pTop = ctx.getImageData(sx, yTop, 1, 1).data;
-      if (pTop && pTop[3] > 128) {
-        topColors.push([pTop[0], pTop[1], pTop[2]]);
-      }
-      const pBot = ctx.getImageData(sx, yBottom, 1, 1).data;
-      if (pBot && pBot[3] > 128) {
-        bottomColors.push([pBot[0], pBot[1], pBot[2]]);
-      }
-    }
-
-    if (topColors.length === 0 && bottomColors.length === 0) {
-      return { topColor: fallback, bottomColor: fallback };
-    }
-
-    const avgTop = getRepresentativeColor(topColors, isDark);
-    const avgBot = getRepresentativeColor(bottomColors, isDark);
-
-    return {
-      topColor: `rgb(${avgTop[0]}, ${avgTop[1]}, ${avgTop[2]})`,
-      bottomColor: `rgb(${avgBot[0]}, ${avgBot[1]}, ${avgBot[2]})`,
-    };
-  } catch {
-    return { topColor: fallback, bottomColor: fallback };
-  }
-}
-
-function drawSoftCover(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  topColor: string,
-  bottomColor: string
-) {
-  ctx.save();
-  const grad = ctx.createLinearGradient(0, y, 0, y + h);
-  grad.addColorStop(0, topColor);
-  grad.addColorStop(1, bottomColor);
-  ctx.fillStyle = grad;
-  ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
-  ctx.restore();
-}
-
-function coverPlaceholderAreas(
-  ctx: CanvasRenderingContext2D,
-  canvas: HTMLCanvasElement,
-  config: TemplateConfig
-) {
-  const cw = canvas.width;
-  const ch = canvas.height;
-
-  // 1. Cover Name Placeholder
-  const minNameX = Math.min(0.5 * cw, config.name.x * cw);
-  const maxNameX = Math.max(0.5 * cw, config.name.x * cw);
-  const minNameY = Math.min(0.4 * ch, config.name.y * ch);
-  const maxNameY = Math.max(0.4 * ch, config.name.y * ch);
-
-  const nameBoxH = Math.max(config.name.size * 1.5, ch * 0.08);
-  const nameBoxW = Math.min(cw * 0.70, Math.max(config.name.size * 9, cw * 0.54));
-
-  const nameLeft = Math.max(0, minNameX - nameBoxW / 2);
-  const nameRight = Math.min(cw, maxNameX + nameBoxW / 2);
-  const nameTop = Math.max(0, minNameY - nameBoxH / 2);
-  const nameBottom = Math.min(ch, maxNameY + nameBoxH / 2);
-
-  const nameW = nameRight - nameLeft;
-  const nameH = nameBottom - nameTop;
-  const nameCenterX = (nameLeft + nameRight) / 2;
-  const nameCenterY = (nameTop + nameBottom) / 2;
-
-  const nameBg = getAreaBackgroundColor(
-    ctx, nameCenterX, nameCenterY, nameW, nameH, cw, ch, config.name.color
-  );
-
-  drawSoftCover(ctx, nameLeft, nameTop, nameW, nameH, nameBg.topColor, nameBg.bottomColor);
-
-  // 2. Cover Branch/Team Placeholder
-  const minBranchX = Math.min(0.5 * cw, config.branch.x * cw);
-  const maxBranchX = Math.max(0.5 * cw, config.branch.x * cw);
-  const minBranchY = Math.min(0.5 * ch, config.branch.y * ch);
-  const maxBranchY = Math.max(0.5 * ch, config.branch.y * ch);
-
-  const branchBoxH = Math.max(config.branch.size * 1.6, ch * 0.05);
-  const branchBoxW = Math.min(cw * 0.72, Math.max(config.branch.size * 22, cw * 0.56));
-
-  const branchLeft = Math.max(0, minBranchX - branchBoxW / 2);
-  const branchRight = Math.min(cw, maxBranchX + branchBoxW / 2);
-  const branchTop = Math.max(0, minBranchY - branchBoxH / 2);
-  const branchBottom = Math.min(ch, maxBranchY + branchBoxH / 2);
-
-  const branchW = branchRight - branchLeft;
-  const branchH = branchBottom - branchTop;
-  const branchCenterX = (branchLeft + branchRight) / 2;
-  const branchCenterY = (branchTop + branchBottom) / 2;
-
-  const branchBg = getAreaBackgroundColor(
-    ctx, branchCenterX, branchCenterY, branchW, branchH, cw, ch, config.branch.color
-  );
-
-  drawSoftCover(ctx, branchLeft, branchTop, branchW, branchH, branchBg.topColor, branchBg.bottomColor);
-}
-
+const FONT_OPTIONS = [
+  { label: "Cormorant Garamond", value: "Cormorant Garamond" },
+  { label: "Playfair Display", value: "Playfair Display" },
+  { label: "Libre Baskerville", value: "Libre Baskerville" },
+  { label: "Montserrat", value: "Montserrat" },
+];
 
 export default function BattlegroundCertificateStudio() {
   const { user } = useAuth();
@@ -218,7 +54,6 @@ export default function BattlegroundCertificateStudio() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [issuing, setIssuing] = useState(false);
   
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [previewIndex, setPreviewIndex] = useState(0);
@@ -253,16 +88,14 @@ export default function BattlegroundCertificateStudio() {
 
         if (isMounted) {
           const allRegistrations = Array.isArray(data.data) ? data.data : [];
-          // Only verified teams that marked attendance
-          const eligibleTeams = allRegistrations.filter((reg: any) => reg.status === "verified" && reg.attendance === true);
-          
           const flatParticipants: Participant[] = [];
-          eligibleTeams.forEach((team: any) => {
+           // Include every registered lead and member. Payment verification and
+           // attendance should not exclude anyone from certificate preparation.
+           allRegistrations.forEach((team: any) => {
             if (team.leadName) {
               flatParticipants.push({
                 name: team.leadName,
                 rollNo: team.leadRollNo,
-                teamName: team.teamName,
                 role: "Lead",
                 bgId: team.bgId
               });
@@ -273,7 +106,6 @@ export default function BattlegroundCertificateStudio() {
                   flatParticipants.push({
                     name: m.name,
                     rollNo: m.roll || m.rollNo,
-                    teamName: team.teamName,
                     role: "Member",
                     bgId: team.bgId
                   });
@@ -301,7 +133,7 @@ export default function BattlegroundCertificateStudio() {
     if (!document.getElementById(fontLinkId)) {
       const link = document.createElement('link');
       link.id = fontLinkId;
-      link.href = 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600&display=swap';
+      link.href = 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,600&family=Libre+Baskerville:ital,wght@0,400;1,400&family=Montserrat:wght@500;600;700&family=Playfair+Display:ital,wght@0,600;1,600&display=swap';
       link.rel = 'stylesheet';
       document.head.appendChild(link);
 
@@ -338,7 +170,6 @@ export default function BattlegroundCertificateStudio() {
       canvas.width = imageRef.current.naturalWidth;
       canvas.height = imageRef.current.naturalHeight;
       ctx.drawImage(imageRef.current, 0, 0, canvas.width, canvas.height);
-      coverPlaceholderAreas(ctx, canvas, config);
     } else {
       canvas.width = 1024;
       canvas.height = 768;
@@ -357,17 +188,13 @@ export default function BattlegroundCertificateStudio() {
     ctx.textBaseline = "middle";
 
     if (config.name.visible && currentParticipant.name) {
-      ctx.font = `italic 600 ${config.name.size}px 'Cormorant Garamond', serif`;
+      const fontFamily = config.fontFamily || DEFAULT_CONFIG.fontFamily;
+      const fontStyle = fontFamily === "Montserrat" ? "600" : "italic 600";
+      ctx.font = `${fontStyle} ${config.name.size}px '${fontFamily}', sans-serif`;
       ctx.fillStyle = config.name.color;
       ctx.fillText(currentParticipant.name, config.name.x * canvas.width, config.name.y * canvas.height);
     }
 
-    if (config.branch.visible && currentParticipant.teamName) {
-      ctx.font = `400 ${config.branch.size}px sans-serif`;
-      ctx.fillStyle = config.branch.color;
-      // Using Team Name instead of Branch
-      ctx.fillText(currentParticipant.teamName, config.branch.x * canvas.width, config.branch.y * canvas.height);
-    }
   };
 
   useEffect(() => {
@@ -434,29 +261,6 @@ export default function BattlegroundCertificateStudio() {
     }
   };
 
-  const handleIssueCertificates = async () => {
-    if (!config.imageUrl) {
-      toast.error("Please save a template first");
-      return;
-    }
-    
-    if (!window.confirm(`Issue certificates to ${participants.length} Battlegrounds participants (Verified Teams with Attendance)?`)) {
-      return;
-    }
-
-    setIssuing(true);
-    try {
-      toast.error("Certificates backend generation for Battleground to be implemented.");
-      // const result = await issueBattlegroundCertificates();
-      // if (result.success) toast.success(result.message);
-      // else toast.error(result.message);
-    } catch (error: any) {
-      toast.error("Error issuing certificates: " + error.message);
-    } finally {
-      setIssuing(false);
-    }
-  };
-
   if (loading) {
     return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-orange-500" /></div>;
   }
@@ -467,7 +271,7 @@ export default function BattlegroundCertificateStudio() {
       <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
         <div>
           <h1 className="text-2xl font-bold font-display text-white">Certificate Studio - Battlegrounds</h1>
-          <p className="text-white/60 text-sm">Design and issue certificates for all team participants</p>
+          <p className="text-white/60 text-sm">Design templates and manage certificates published from the public folder</p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
           <Link href={`/member/event-management/battleground`} className="px-4 py-2 text-sm text-white/70 hover:text-white transition-colors">
@@ -481,14 +285,14 @@ export default function BattlegroundCertificateStudio() {
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             Save Configuration
           </button>
-          <button 
-            onClick={handleIssueCertificates}
-            disabled={issuing || !config.imageUrl || participants.length === 0}
-            className="flex items-center gap-2 px-5 py-2.5 bg-white/10 text-white font-bold rounded-lg hover:bg-white/20 border border-white/20 disabled:opacity-50 transition-colors"
+          <Link
+            href="/certificates/battleground"
+            target="_blank"
+            className="flex items-center gap-2 px-5 py-2.5 bg-white/10 text-white font-bold rounded-lg hover:bg-white/20 border border-white/20 transition-colors"
           >
-            {issuing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-            Issue Certificates
-          </button>
+            <ExternalLink className="w-4 h-4" />
+            Open Certificate Page
+          </Link>
         </div>
       </div>
 
@@ -555,44 +359,16 @@ export default function BattlegroundCertificateStudio() {
                 onChange={(e) => setConfig({ ...config, name: { ...config.name, color: e.target.value } })}
                 className="w-full h-10 rounded cursor-pointer bg-transparent border border-white/10 p-1" />
             </div>
-          </div>
-
-          <div className="bg-[#111114] border border-white/5 p-5 rounded-xl space-y-4">
-            <div className="flex items-center justify-between mb-2">
-              <h2 className="text-sm font-bold text-orange-500 flex items-center gap-2 uppercase tracking-wider">
-                <Type className="w-4 h-4" /> Team Name Field
-              </h2>
-              <input 
-                type="checkbox" 
-                checked={config.branch.visible} 
-                onChange={(e) => setConfig({ ...config, branch: { ...config.branch, visible: e.target.checked } })}
-                className="accent-orange-500 w-4 h-4"
-              />
-            </div>
-            
-            <div className="space-y-1">
-              <label className="text-xs text-white/50 uppercase tracking-widest font-bold">X Position ({config.branch.x.toFixed(2)})</label>
-              <input type="range" min="0" max="1" step="0.01" value={config.branch.x} 
-                onChange={(e) => setConfig({ ...config, branch: { ...config.branch, x: parseFloat(e.target.value) } })}
-                className="w-full accent-orange-500" />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs text-white/50 uppercase tracking-widest font-bold">Y Position ({config.branch.y.toFixed(2)})</label>
-              <input type="range" min="0" max="1" step="0.01" value={config.branch.y} 
-                onChange={(e) => setConfig({ ...config, branch: { ...config.branch, y: parseFloat(e.target.value) } })}
-                className="w-full accent-orange-500" />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs text-white/50 uppercase tracking-widest font-bold">Size ({config.branch.size}px)</label>
-              <input type="range" min="10" max="100" step="1" value={config.branch.size} 
-                onChange={(e) => setConfig({ ...config, branch: { ...config.branch, size: parseInt(e.target.value) } })}
-                className="w-full accent-orange-500" />
-            </div>
-            <div className="space-y-1">
-              <label className="text-xs text-white/50 uppercase tracking-widest font-bold">Color</label>
-              <input type="color" value={config.branch.color} 
-                onChange={(e) => setConfig({ ...config, branch: { ...config.branch, color: e.target.value } })}
-                className="w-full h-10 rounded cursor-pointer bg-transparent border border-white/10 p-1" />
+            <div className="space-y-1 pt-1">
+              <label htmlFor="member-certificate-font" className="text-xs text-white/50 uppercase tracking-widest font-bold">Font style</label>
+              <select
+                id="member-certificate-font"
+                value={config.fontFamily || DEFAULT_CONFIG.fontFamily}
+                onChange={(e) => setConfig({ ...config, fontFamily: e.target.value })}
+                className="h-10 w-full rounded border border-white/10 bg-black/20 px-3 text-sm text-white outline-none focus:border-orange-500"
+              >
+                {FONT_OPTIONS.map((font) => <option key={font.value} value={font.value} className="bg-[#111114]">{font.label}</option>)}
+              </select>
             </div>
           </div>
 
@@ -625,7 +401,7 @@ export default function BattlegroundCertificateStudio() {
             </div>
           ) : (
             <div className="absolute top-4 right-4 z-10 flex items-center gap-2 bg-black/60 backdrop-blur border border-amber-500/30 text-amber-300 px-4 py-2 rounded-full text-xs font-medium">
-              No verified & attended participants found.
+               No registered participants found.
             </div>
           )}
 
@@ -638,6 +414,11 @@ export default function BattlegroundCertificateStudio() {
         </div>
 
       </div>
+
+      <StaticCertificateLibrary
+        template={{ imageUrl: config.imageUrl, fontFamily: config.fontFamily, name: config.name }}
+        participants={participants}
+      />
     </div>
   );
 }

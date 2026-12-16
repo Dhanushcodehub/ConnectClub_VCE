@@ -40,8 +40,11 @@ export default function TimelinePage() {
 
   return (
     <div className="w-full min-h-screen pt-32 pb-24 md:pt-48 md:pb-32 relative overflow-hidden">
-      {/* Background glow */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-[500px] bg-primary/10 blur-[120px] rounded-full pointer-events-none opacity-50" />
+      {/* Background glow (radial gradient, zero GPU blur filter) */}
+      <div
+        className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-[500px] rounded-full pointer-events-none opacity-60"
+        style={{ background: "radial-gradient(ellipse at center, rgba(147, 51, 234, 0.14) 0%, transparent 70%)" }}
+      />
       
       <motion.div 
         variants={staggerContainer}

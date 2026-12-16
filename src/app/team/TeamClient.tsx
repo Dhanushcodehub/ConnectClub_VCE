@@ -60,7 +60,7 @@ export default function TeamPage() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-              className="group relative bg-[#0C0C0E]/80 backdrop-blur-sm border border-white/[0.05] rounded-3xl hover:border-white/[0.15] hover:bg-[#111115] transition-all duration-500 hover:shadow-[0_0_40px_rgba(255,255,255,0.05)] flex flex-col overflow-hidden"
+              className="group relative bg-[#0C0C0E] border border-white/[0.05] rounded-3xl hover:border-white/[0.15] hover:bg-[#111115] transition-[border-color,background-color,box-shadow] duration-300 hover:shadow-[0_0_40px_rgba(255,255,255,0.05)] flex flex-col overflow-hidden"
             >
               {/* Photo Section */}
               <div className="relative w-full aspect-square overflow-hidden bg-[#111115]">
@@ -83,7 +83,7 @@ export default function TeamPage() {
 
                 {/* Department Badge - overlaid on photo */}
                 <div className="absolute top-4 left-4 z-10">
-                  <div className="bg-primary/20 text-primary border border-primary/30 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full backdrop-blur-md">
+                  <div className="bg-[#120b1f]/90 text-primary border border-primary/30 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full">
                     {member.department || member.tier}
                   </div>
                 </div>
@@ -149,8 +149,11 @@ export default function TeamPage() {
 
   return (
     <div className="w-full min-h-screen pt-32 pb-24 md:pt-48 md:pb-32 relative overflow-hidden">
-      {/* Background glow */}
-      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-[500px] bg-primary/10 blur-[120px] rounded-full pointer-events-none opacity-50" />
+      {/* Background glow (radial gradient, zero GPU blur filter) */}
+      <div
+        className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-4xl h-[500px] rounded-full pointer-events-none opacity-60"
+        style={{ background: "radial-gradient(ellipse at center, rgba(147, 51, 234, 0.14) 0%, transparent 70%)" }}
+      />
       
       <motion.div 
         variants={staggerContainer}

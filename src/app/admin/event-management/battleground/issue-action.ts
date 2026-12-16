@@ -3,6 +3,7 @@
 import { getAdminApp, getBattlegroundAdminDb } from "@/lib/firebase/admin";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { commitInChunksAdmin, type BatchOp } from "@/lib/firebase/batch";
+import { normalizeBattlegroundRegistration } from "@/lib/battlegroundRegistrations";
 
 export async function issueBattlegroundCertificates() {
   const eventId = "battlegrounds";
@@ -32,14 +33,8 @@ export async function issueBattlegroundCertificates() {
 
     for (const regDoc of registrationsSnap.docs) {
       const reg = regDoc.data();
+      const normalizedReg = normalizeBattlegroundRegistration(regDoc.id, reg);
       
-      // Only process verified teams that attended
-      if (reg.status !== "verified") continue;
-      // Define attendance condition based on both morning and afternoon if required, or either.
-      if (!reg.morningAttendance && !reg.afternoonAttendance) continue;
-
-      const teamName = reg.teamName || "Unknown Team";
-
       const processParticipant = async (name: string, rollNo: string, isLead: boolean) => {
         if (!name || !rollNo) return;
         
@@ -74,7 +69,7 @@ export async function issueBattlegroundCertificates() {
             issuedAt: FieldValue.serverTimestamp(),
             type: "participation",
             participantName: name,
-            participantBranch: teamName, // Team Name stored here for BG
+            participantBranch: "",
             rollNo,
             role: isLead ? "Lead" : "Member",
           },
@@ -99,15 +94,15 @@ export async function issueBattlegroundCertificates() {
       };
 
       // Process Lead
-      if (reg.lead?.name) {
-        await processParticipant(reg.lead.name, reg.lead.roll || reg.lead.rollNo, true);
+      if (normalizedReg.leadName && normalizedReg.leadRollNo) {
+        await processParticipant(normalizedReg.leadName, normalizedReg.leadRollNo, true);
       }
       
       // Process Members
-      if (reg.members && Array.isArray(reg.members)) {
-        for (const member of reg.members) {
-          if (member.name) {
-             await processParticipant(member.name, member.roll || member.rollNo, false);
+      if (normalizedReg.members.length > 0) {
+        for (const member of normalizedReg.members) {
+          if (member.name && member.rollNo) {
+             await processParticipant(member.name, member.rollNo, false);
           }
         }
       }
@@ -132,11 +127,11 @@ export async function issueBattlegroundCertificates() {
       success: true,
       message: `Successfully issued ${issuedCount} certificates for ${eventTitle}.`,
     };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error issuing event certificates:", error);
     return {
       success: false,
-      message: error.message || "Failed to issue certificates.",
+      message: error instanceof Error ? error.message : "Failed to issue certificates.",
     };
   }
 }

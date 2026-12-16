@@ -118,7 +118,7 @@ export function InstagramBanner() {
             {/* Right Side Visual (Abstract representation of posts/feed) */}
             <div className="hidden lg:flex flex-col gap-4 w-[400px] absolute right-4 md:right-10 top-12 bottom-[-20%] pointer-events-none transform rotate-[-5deg] group-hover:rotate-0 transition-transform duration-700 z-10 overflow-visible">
               {/* Fake post 1 */}
-              <div className="w-full rounded-2xl border border-white/5 bg-white/[0.02] p-4 backdrop-blur-sm shadow-xl flex items-center gap-4 translate-x-12 group-hover:translate-x-0 transition-transform duration-700 delay-100">
+              <div className="w-full rounded-2xl border border-white/5 bg-[#121216]/95 p-4 shadow-xl flex items-center gap-4 translate-x-12 group-hover:translate-x-0 transition-transform duration-700 delay-100">
                 <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-primary/40 to-purple-600/20 shrink-0" />
                 <div className="space-y-2 flex-1">
                   <div className="h-2.5 w-1/3 bg-white/20 rounded-full" />
@@ -127,7 +127,7 @@ export function InstagramBanner() {
                 </div>
               </div>
               {/* Fake post 2 */}
-              <div className="w-full rounded-2xl border border-white/5 bg-white/[0.02] p-4 backdrop-blur-sm shadow-xl flex items-center gap-4 -translate-x-4 group-hover:translate-x-0 transition-transform duration-700 delay-200">
+              <div className="w-full rounded-2xl border border-white/5 bg-[#121216]/95 p-4 shadow-xl flex items-center gap-4 -translate-x-4 group-hover:translate-x-0 transition-transform duration-700 delay-200">
                 <div className="w-16 h-16 rounded-xl bg-gradient-to-br from-blue-500/40 to-primary/20 shrink-0" />
                 <div className="space-y-2 flex-1">
                   <div className="h-2.5 w-1/2 bg-white/20 rounded-full" />
@@ -136,7 +136,7 @@ export function InstagramBanner() {
                 </div>
               </div>
               {/* Fake post 3 (Full size post mockup) */}
-              <div className="w-full rounded-2xl border border-white/5 bg-[#0C0C0E]/50 p-4 backdrop-blur-md shadow-2xl flex flex-col gap-4 translate-x-6 group-hover:translate-x-0 transition-transform duration-700 delay-300">
+              <div className="w-full rounded-2xl border border-white/5 bg-[#0C0C0E]/95 p-4 shadow-2xl flex flex-col gap-4 translate-x-6 group-hover:translate-x-0 transition-transform duration-700 delay-300">
                 {/* Header */}
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-600 p-[1px]">

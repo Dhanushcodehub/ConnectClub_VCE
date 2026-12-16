@@ -5,6 +5,13 @@ import Link from 'next/link';
 import { CheckCircle } from 'lucide-react';
 import PrintButton from './PrintButton';
 
+interface CertificateTemplateConfig {
+  imageUrl: string;
+  fontFamily?: string;
+  name?: { x: number; y: number; size: number; color: string; visible: boolean };
+  branch?: { x: number; y: number; size: number; color: string; visible: boolean };
+}
+
 export const metadata = {
   title: 'Verified Certificate | Connect Club',
   description: 'View the verified certificate of participation.',
@@ -63,7 +70,8 @@ export default async function CertificatePage({ params }: { params: Promise<{ id
   }
 
   const { templateConfig, userName, userBranch } = data;
-  const tc = templateConfig as any;
+  const tc = templateConfig as CertificateTemplateConfig;
+  const showSecondaryField = (data as { eventId?: string }).eventId !== "battlegrounds";
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center p-4 pt-24 md:p-12 md:pt-32 relative overflow-hidden bg-[#0C0C0E]">
@@ -101,8 +109,8 @@ export default async function CertificatePage({ params }: { params: Promise<{ id
               top: `${tc.name.y * 100}%`,
               fontSize: `clamp(16px, ${tc.name.size / 1024 * 100}vw, ${tc.name.size}px)`,
               color: tc.name.color,
-              fontFamily: "'Cormorant Garamond', Georgia, serif",
-              fontStyle: "italic",
+               fontFamily: `'${tc.fontFamily || "Cormorant Garamond"}', Georgia, serif`,
+               fontStyle: tc.fontFamily === "Montserrat" ? "normal" : "italic",
               fontWeight: 600
             }}
           >
@@ -111,7 +119,7 @@ export default async function CertificatePage({ params }: { params: Promise<{ id
         )}
 
         {/* Branch Overlay */}
-        {tc.branch?.visible && (
+        {showSecondaryField && tc.branch?.visible && (
           <div 
             className="absolute -translate-x-1/2 -translate-y-1/2 text-center whitespace-nowrap"
             style={{
@@ -130,7 +138,7 @@ export default async function CertificatePage({ params }: { params: Promise<{ id
 
       {/* Actions */}
       <div className="mt-12 flex gap-4 z-10">
-        <PrintButton config={tc} userName={userName} userBranch={userBranch} />
+        <PrintButton config={tc} userName={userName} userBranch={userBranch} showBranch={showSecondaryField} />
         <Link 
           href="https://www.linkedin.com/profile/add?startTask=CERTIFICATION_NAME" 
           target="_blank"

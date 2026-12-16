@@ -179,7 +179,7 @@ export function ConnectAIChat() {
           animate={{ scale: 1, opacity: 1 }}
           whileHover={{ scale: 1.08, y: -2 }}
           whileTap={{ scale: 0.92 }}
-          className="relative w-14 h-14 md:w-16 md:h-16 rounded-xl md:rounded-xl flex items-center justify-center text-white border border-white/30 shadow-[0_0_35px_rgba(168,85,247,0.6)] cursor-pointer overflow-hidden backdrop-blur-xl"
+          className="relative w-14 h-14 md:w-16 md:h-16 rounded-xl md:rounded-xl flex items-center justify-center text-white border border-white/30 shadow-[0_0_35px_rgba(168,85,247,0.6)] cursor-pointer overflow-hidden"
           style={{ background: "linear-gradient(135deg, #6B21A8 0%, #9333EA 50%, #C084FC 100%)" }}
         >
           {/* Specular Light Glow overlay */}
@@ -228,7 +228,8 @@ export function ConnectAIChat() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 24, scale: 0.96 }}
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed bottom-5 right-5 md:bottom-7 md:right-7 z-[60] w-[calc(100vw-2.5rem)] max-w-[400px] h-[min(620px,calc(100vh-6rem))] flex flex-col rounded-3xl overflow-hidden bg-[#0A0B14]/90 backdrop-blur-2xl border border-white/10 shadow-[0_24px_80px_rgba(0,0,0,0.7)]"
+            className="fixed bottom-5 right-5 md:bottom-7 md:right-7 z-[60] w-[calc(100vw-2.5rem)] max-w-[400px] h-[min(620px,calc(100vh-6rem))] flex flex-col rounded-3xl overflow-hidden bg-[#0A0B14]/95 backdrop-blur-xl border border-white/10 shadow-[0_24px_80px_rgba(0,0,0,0.7)]"
+            data-lenis-prevent
           >
             {/* Header */}
             <header className="shrink-0 px-5 py-4 flex items-center justify-between border-b border-white/5 bg-gradient-to-r from-primary/15 to-transparent">
