@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdminRequest, authErrorResponse } from "@/lib/firebase/requestAuth";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { extractGoogleDriveFolderId } from "@/lib/security/galleryValidation";
-import { listPublicDriveFolderImages } from "@/lib/google/driveGallery";
+import {
+  DriveApiError,
+  listPublicDriveFolderImages,
+} from "@/lib/google/driveGallery";
 import { GALLERY_PHOTOS_COLLECTION } from "@/lib/firebase/gallery";
 
 export const runtime = "nodejs";
@@ -12,7 +15,10 @@ export async function POST(req: NextRequest) {
   try {
     await requireAdminRequest(req);
   } catch (error) {
-    return authErrorResponse(error) ?? NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return (
+      authErrorResponse(error) ??
+      NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    );
   }
 
   try {
@@ -27,7 +33,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Enter a valid public Google Drive folder link (e.g. https://drive.google.com/drive/folders/...).",
+            "Invalid Google Drive folder URL. Paste a valid https://drive.google.com/drive/folders/... link.",
+          code: "INVALID_FOLDER_URL",
         },
         { status: 400 }
       );
@@ -35,7 +42,7 @@ export async function POST(req: NextRequest) {
 
     const result = await listPublicDriveFolderImages(folderId, { includeSubfolders });
 
-    // Detect files already imported into the target album
+    // Detect duplicate files already imported into the target album
     let existingDriveIds = new Set<string>();
     if (albumId) {
       try {
@@ -45,7 +52,7 @@ export async function POST(req: NextRequest) {
           .get();
         existingDriveIds = new Set(
           snap.docs
-            .map((d) => String(d.data()?.driveFileId || ""))
+            .map((d) => String(d.data()?.driveFileId || "").trim())
             .filter(Boolean)
         );
       } catch {
@@ -69,9 +76,17 @@ export async function POST(req: NextRequest) {
       skipped: result.skipped.slice(0, 50),
     });
   } catch (error) {
+    if (error instanceof DriveApiError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code },
+        { status: error.status }
+      );
+    }
     console.error("[Admin Drive List API] Error:", error);
     const message =
-      error instanceof Error ? error.message : "Failed to fetch photos from Google Drive.";
+      error instanceof Error
+        ? error.message
+        : "Failed to fetch photos from Google Drive.";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

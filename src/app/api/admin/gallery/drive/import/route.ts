@@ -5,12 +5,14 @@ import { requireAdminRequest, authErrorResponse } from "@/lib/firebase/requestAu
 import { getAdminDb } from "@/lib/firebase/admin";
 import { logAuditEvent } from "@/lib/firebase/auditLog";
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/security/rateLimit";
-import { downloadDriveImageBuffer } from "@/lib/google/driveGallery";
 import {
-  uploadGalleryBufferToStorage,
-  deleteGalleryFileFromStorage,
-  formatStorageError,
-} from "@/lib/firebase/galleryStorage";
+  DriveApiError,
+  getPublicDriveFileMetadata,
+} from "@/lib/google/driveGallery";
+import {
+  buildDriveImageProxyUrl,
+  DRIVE_FILE_ID_PATTERN,
+} from "@/lib/types/gallery";
 import {
   GALLERY_ALBUMS_COLLECTION,
   GALLERY_PHOTOS_COLLECTION,
@@ -23,21 +25,26 @@ export const dynamic = "force-dynamic";
 interface DriveImportFileInput {
   id?: unknown;
   name?: unknown;
-  mimeType?: unknown;
   caption?: unknown;
 }
+
+const MAX_BATCH_SIZE = 50;
+const METADATA_CONCURRENCY = 5;
 
 export async function POST(req: NextRequest) {
   let caller;
   try {
     caller = await requireAdminRequest(req);
   } catch (error) {
-    return authErrorResponse(error) ?? NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return (
+      authErrorResponse(error) ??
+      NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    );
   }
 
   const rl = await checkRateLimit({
     namespace: "gallery:drive-import",
-    identifier: `${caller.uid}:${getClientIp(requestUrlKey(req))}`,
+    identifier: `${caller.uid}:${getClientIp(req as unknown as Request)}`,
     limit: 300,
     windowMs: 10 * 60 * 1000,
   });
@@ -54,9 +61,11 @@ export async function POST(req: NextRequest) {
       ? body.files
       : [];
 
-    if (!albumId || rawFiles.length === 0 || rawFiles.length > 10) {
+    if (!albumId || rawFiles.length === 0 || rawFiles.length > MAX_BATCH_SIZE) {
       return NextResponse.json(
-        { error: "Provide albumId and between 1 and 10 Drive files per batch." },
+        {
+          error: `Provide albumId and between 1 and ${MAX_BATCH_SIZE} Drive files per batch.`,
+        },
         { status: 400 }
       );
     }
@@ -64,7 +73,10 @@ export async function POST(req: NextRequest) {
     const albumRef = db.collection(GALLERY_ALBUMS_COLLECTION).doc(albumId);
     const albumSnap = await albumRef.get();
     if (!albumSnap.exists) {
-      return NextResponse.json({ error: "Target gallery album not found." }, { status: 404 });
+      return NextResponse.json(
+        { error: "Target gallery album not found." },
+        { status: 404 }
+      );
     }
 
     const existingPhotosSnap = await db
@@ -74,7 +86,7 @@ export async function POST(req: NextRequest) {
 
     const existingDriveIds = new Set(
       existingPhotosSnap.docs
-        .map((d) => String(d.data()?.driveFileId || ""))
+        .map((d) => String(d.data()?.driveFileId || "").trim())
         .filter(Boolean)
     );
 
@@ -85,76 +97,99 @@ export async function POST(req: NextRequest) {
       error?: string;
     }> = [];
 
-    const uploadedReady: Array<{
+    interface ReadyDrivePhoto {
       driveFileId: string;
-      name: string;
-      imageUrl: string;
-      storagePath: string;
-      caption: string;
+      fileName: string;
+      mimeType: string;
       sizeBytes: number;
-      contentType: string;
-    }> = [];
+      imageUrl: string;
+      caption: string;
+    }
+
+    const readyToPersist: ReadyDrivePhoto[] = [];
+    const seenInBatch = new Set<string>();
+    const toVerify: Array<{ fileId: string; fallbackName: string; caption: string }> = [];
 
     for (const entry of rawFiles) {
       const fileId = typeof entry.id === "string" ? entry.id.trim() : "";
-      const fileName =
+      const fallbackName =
         typeof entry.name === "string" && entry.name.trim()
-          ? entry.name.trim()
+          ? entry.name.trim().slice(0, 300)
           : fileId || "drive-photo";
-      const mimeType = typeof entry.mimeType === "string" ? entry.mimeType.trim() : "";
       const caption =
         typeof entry.caption === "string" ? entry.caption.trim().slice(0, 500) : "";
 
-      if (!fileId) {
+      if (!DRIVE_FILE_ID_PATTERN.test(fileId)) {
         results.push({
           id: fileId,
-          name: fileName,
+          name: fallbackName,
           status: "failed",
-          error: "Missing Google Drive file ID.",
+          error: "Invalid Google Drive file ID.",
         });
         continue;
       }
 
-      if (existingDriveIds.has(fileId) || uploadedReady.some((u) => u.driveFileId === fileId)) {
+      if (existingDriveIds.has(fileId) || seenInBatch.has(fileId)) {
         results.push({
           id: fileId,
-          name: fileName,
+          name: fallbackName,
           status: "duplicate",
           error: "Already exists in this album.",
         });
         continue;
       }
 
-      try {
-        const downloaded = await downloadDriveImageBuffer({
-          fileId,
-          declaredMimeType: mimeType,
-        });
+      seenInBatch.add(fileId);
+      toVerify.push({ fileId, fallbackName, caption });
+    }
 
-        const stored = await uploadGalleryBufferToStorage({
-          buffer: downloaded.buffer,
-          contentType: downloaded.contentType,
-          folder: "albums",
-          albumId,
-        });
+    // Verify public accessibility, MIME type, and size via Drive API v3 in bounded parallel chunks
+    for (let i = 0; i < toVerify.length; i += METADATA_CONCURRENCY) {
+      const slice = toVerify.slice(i, i + METADATA_CONCURRENCY);
+      const checked = await Promise.all(
+        slice.map(async (item) => {
+          try {
+            const meta = await getPublicDriveFileMetadata(item.fileId);
+            const cleanName = (meta.name || item.fallbackName).slice(0, 300);
+            return {
+              ok: true as const,
+              photo: {
+                driveFileId: meta.id,
+                fileName: cleanName,
+                mimeType: meta.mimeType,
+                sizeBytes: meta.sizeBytes,
+                imageUrl: buildDriveImageProxyUrl(meta.id),
+                caption:
+                  item.caption ||
+                  cleanName.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " "),
+              },
+            };
+          } catch (err) {
+            const msg =
+              err instanceof Error
+                ? err.message
+                : "Could not verify public access to this Drive file.";
+            return {
+              ok: false as const,
+              fileId: item.fileId,
+              name: item.fallbackName,
+              error: msg,
+            };
+          }
+        })
+      );
 
-        uploadedReady.push({
-          driveFileId: fileId,
-          name: fileName,
-          imageUrl: stored.imageUrl,
-          storagePath: stored.storagePath,
-          caption: caption || fileName.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " "),
-          sizeBytes: stored.sizeBytes,
-          contentType: stored.contentType,
-        });
-      } catch (err) {
-        const formatted = formatStorageError(err);
-        results.push({
-          id: fileId,
-          name: fileName,
-          status: "failed",
-          error: formatted.message,
-        });
+      for (const outcome of checked) {
+        if (outcome.ok) {
+          readyToPersist.push(outcome.photo);
+        } else {
+          results.push({
+            id: outcome.fileId,
+            name: outcome.name,
+            status: "failed",
+            error: outcome.error,
+          });
+        }
       }
     }
 
@@ -163,7 +198,7 @@ export async function POST(req: NextRequest) {
     let albumSlug = albumId;
     let linkedEventId = "";
 
-    if (uploadedReady.length > 0) {
+    if (readyToPersist.length > 0) {
       const createdRefs: FirebaseFirestore.DocumentReference[] = [];
       try {
         await db.runTransaction(async (tx) => {
@@ -174,6 +209,7 @@ export async function POST(req: NextRequest) {
           linkedEventId =
             typeof albumData.eventId === "string" ? albumData.eventId.trim() : "";
           const isPublished = Boolean(albumData.published);
+
           const siblingSnap = await tx.get(
             db.collection(GALLERY_PHOTOS_COLLECTION).where("albumId", "==", albumId)
           );
@@ -182,24 +218,27 @@ export async function POST(req: NextRequest) {
             return Math.max(max, ord);
           }, -1);
 
-          updatedPhotoCount = siblingSnap.size + uploadedReady.length;
+          updatedPhotoCount = siblingSnap.size + readyToPersist.length;
           const hasCover =
             typeof albumData.coverImage === "string" &&
             albumData.coverImage.trim().length > 0;
 
-          uploadedReady.forEach((item, idx) => {
+          readyToPersist.forEach((item, idx) => {
             const ref = db.collection(GALLERY_PHOTOS_COLLECTION).doc();
             createdRefs.push(ref);
             tx.set(ref, {
               albumId,
+              driveFileId: item.driveFileId,
+              fileName: item.fileName,
+              mimeType: item.mimeType,
+              contentType: item.mimeType,
+              sizeBytes: item.sizeBytes,
               imageUrl: item.imageUrl,
-              storagePath: item.storagePath,
+              storagePath: "",
+              source: "google-drive",
               caption: item.caption,
               order: maxOrder + 1 + idx,
               published: isPublished,
-              driveFileId: item.driveFileId,
-              sizeBytes: item.sizeBytes,
-              contentType: item.contentType,
               createdAt: FieldValue.serverTimestamp(),
               updatedAt: FieldValue.serverTimestamp(),
             });
@@ -209,8 +248,8 @@ export async function POST(req: NextRequest) {
             photoCount: updatedPhotoCount,
             updatedAt: FieldValue.serverTimestamp(),
           };
-          if (!hasCover && uploadedReady[0]?.imageUrl) {
-            albumPatch.coverImage = uploadedReady[0].imageUrl;
+          if (!hasCover && readyToPersist[0]?.imageUrl) {
+            albumPatch.coverImage = readyToPersist[0].imageUrl;
           }
           tx.update(albumRef, albumPatch);
         });
@@ -220,24 +259,22 @@ export async function POST(req: NextRequest) {
           normalizePhotoDoc(d.id, (d.data() || {}) as Record<string, unknown>)
         );
 
-        for (const item of uploadedReady) {
+        for (const item of readyToPersist) {
           results.push({
             id: item.driveFileId,
-            name: item.name,
+            name: item.fileName,
             status: "imported",
           });
         }
       } catch (txError) {
-        // Roll back Storage objects if Firestore metadata transaction fails
-        await Promise.all(
-          uploadedReady.map((u) => deleteGalleryFileFromStorage(u.storagePath))
-        );
         const msg =
-          txError instanceof Error ? txError.message : "Failed saving photo metadata to Firestore.";
-        for (const item of uploadedReady) {
+          txError instanceof Error
+            ? txError.message
+            : "Failed saving photo metadata to Firestore.";
+        for (const item of readyToPersist) {
           results.push({
             id: item.driveFileId,
-            name: item.name,
+            name: item.fileName,
             status: "failed",
             error: msg,
           });
@@ -251,7 +288,7 @@ export async function POST(req: NextRequest) {
           action: "gallery.drive.import",
           targetType: "gallery_album",
           targetId: albumId,
-          meta: { importedCount: importedPhotos.length },
+          meta: { importedCount: importedPhotos.length, storageUsed: false },
         });
 
         revalidatePath("/gallery");
@@ -260,21 +297,29 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({
-      success: true,
-      results,
-      importedPhotos,
-      photoCount: updatedPhotoCount,
-    });
+    const importedCount = results.filter((r) => r.status === "imported").length;
+    const failedCount = results.filter((r) => r.status === "failed").length;
+
+    return NextResponse.json(
+      {
+        success: importedCount > 0 || failedCount === 0,
+        results,
+        importedPhotos,
+        photoCount: updatedPhotoCount,
+      },
+      { status: importedCount === 0 && failedCount > 0 ? 400 : 200 }
+    );
   } catch (error) {
+    if (error instanceof DriveApiError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code },
+        { status: error.status }
+      );
+    }
     console.error("[Admin Drive Import API] Error:", error);
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Drive import failed." },
       { status: 500 }
     );
   }
-}
-
-function requestUrlKey(req: NextRequest): Request {
-  return req as unknown as Request;
 }

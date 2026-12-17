@@ -84,7 +84,9 @@ export default async function EventDetailPage({
     id: event.id,
     galleryAlbumId: event.galleryAlbumId,
   });
-  const safeGoogleDriveUrl = sanitizeGoogleDriveUrl(event.googleDriveUrl);
+  const safeGoogleDriveUrl =
+    sanitizeGoogleDriveUrl(event.googleDriveUrl) ||
+    sanitizeGoogleDriveUrl(eventGallery.album?.googleDriveUrl);
 
   // Event JSON-LD Structured Data
   const eventJsonLd = {

@@ -16,6 +16,7 @@ const OPTIMIZABLE_HOSTS = new Set([
 
 function canOptimizeSrc(src: string): boolean {
   if (!src) return false;
+  if (src.startsWith("/api/")) return false;
   if (src.startsWith("/") && !src.startsWith("//")) return true;
   if (src.startsWith("data:") || src.startsWith("blob:")) return false;
   try {

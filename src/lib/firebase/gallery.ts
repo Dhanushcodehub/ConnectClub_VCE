@@ -15,6 +15,9 @@ import { getSafeMediaUrl } from "@/lib/security/sanitizeUrl";
 import {
   GalleryAlbum,
   GalleryPhoto,
+  ShowcaseGalleryPhoto,
+  buildDriveImageProxyUrl,
+  normalizeGalleryMimeType,
   parseEventDateMs,
 } from "@/lib/types/gallery";
 
@@ -65,21 +68,51 @@ export function normalizeAlbumDoc(id: string, data: Record<string, unknown>): Ga
 }
 
 export function normalizePhotoDoc(id: string, data: Record<string, unknown>): GalleryPhoto {
+  const driveFileId =
+    typeof data.driveFileId === "string" && data.driveFileId.trim()
+      ? data.driveFileId.trim()
+      : null;
+  const source =
+    typeof data.source === "string" && data.source.trim()
+      ? data.source.trim()
+      : driveFileId
+        ? "google-drive"
+        : "storage";
   const imgRaw = typeof data.imageUrl === "string" ? data.imageUrl : "";
+  const safeImg = imgRaw ? getSafeMediaUrl(imgRaw, "") : "";
+
+  // Canonicalize Drive-backed photos to the internal proxy endpoint and never trust ephemeral Drive thumbnails
+  const resolvedImageUrl =
+    driveFileId &&
+    (source === "google-drive" ||
+      !safeImg ||
+      safeImg.includes("googleusercontent.com") ||
+      safeImg.includes("drive.google.com"))
+      ? buildDriveImageProxyUrl(driveFileId)
+      : safeImg;
+
+  const rawMime =
+    typeof data.mimeType === "string" && data.mimeType.trim()
+      ? data.mimeType
+      : typeof data.contentType === "string"
+        ? data.contentType
+        : "";
+  const mimeType = rawMime ? normalizeGalleryMimeType(rawMime) : undefined;
+
   return {
     id,
     albumId: typeof data.albumId === "string" ? data.albumId : "",
-    imageUrl: imgRaw ? getSafeMediaUrl(imgRaw, "") : "",
+    imageUrl: resolvedImageUrl,
     storagePath: typeof data.storagePath === "string" ? data.storagePath : "",
     caption: typeof data.caption === "string" ? data.caption : "",
     order: typeof data.order === "number" ? data.order : 0,
     published: Boolean(data.published),
-    driveFileId:
-      typeof data.driveFileId === "string" && data.driveFileId.trim()
-        ? data.driveFileId.trim()
-        : null,
+    driveFileId,
+    fileName: typeof data.fileName === "string" ? data.fileName : undefined,
+    mimeType,
+    source,
     sizeBytes: typeof data.sizeBytes === "number" ? data.sizeBytes : undefined,
-    contentType: typeof data.contentType === "string" ? data.contentType : undefined,
+    contentType: mimeType,
     createdAt: toIsoString(data.createdAt),
     updatedAt: toIsoString(data.updatedAt),
   };
@@ -441,4 +474,181 @@ export async function getPublishedEventGallery(event: {
     nextCursor,
     hasMore,
   };
+}
+
+/**
+ * Loads published photos across all published gallery albums for the public `/gallery` showcase.
+ * Guarantees unpublished albums and unpublished photos are strictly excluded.
+ */
+export async function getPublishedShowcasePhotos(options?: {
+  totalLimit?: number;
+}): Promise<{ albums: GalleryAlbum[]; photos: ShowcaseGalleryPhoto[] }> {
+  const maxTotal = Math.min(Math.max(options?.totalLimit ?? 150, 1), 300);
+  const albums = await getPublishedGalleryAlbums({ sort: "latest" });
+  if (albums.length === 0) {
+    return { albums: [], photos: [] };
+  }
+
+  const albumMap = new Map<string, GalleryAlbum>();
+  for (const alb of albums) {
+    if (alb.published) albumMap.set(alb.id, alb);
+  }
+
+  let rawPhotos: GalleryPhoto[] = [];
+  const adminDb = tryGetAdminDb();
+  if (adminDb) {
+    try {
+      const snap = await adminDb
+        .collection(GALLERY_PHOTOS_COLLECTION)
+        .where("published", "==", true)
+        .get();
+      rawPhotos = snap.docs.map((d) =>
+        normalizePhotoDoc(d.id, d.data() as Record<string, unknown>)
+      );
+    } catch (error) {
+      console.error("[Gallery] Admin SDK error loading showcase photos:", error);
+    }
+  } else if (isFirebaseConfigured && db) {
+    try {
+      const q = query(
+        collection(db, GALLERY_PHOTOS_COLLECTION),
+        where("published", "==", true)
+      );
+      const snap = await getDocs(q);
+      rawPhotos = snap.docs.map((d) =>
+        normalizePhotoDoc(d.id, d.data() as Record<string, unknown>)
+      );
+    } catch (error) {
+      console.error("[Gallery] Client SDK error loading showcase photos:", error);
+    }
+  }
+
+  const showcase: ShowcaseGalleryPhoto[] = [];
+  for (const photo of rawPhotos) {
+    if (!photo.published || !photo.imageUrl) continue;
+    const parentAlbum = albumMap.get(photo.albumId);
+    if (!parentAlbum || !parentAlbum.published) continue;
+    showcase.push({
+      ...photo,
+      albumTitle: parentAlbum.title,
+      albumSlug: parentAlbum.slug,
+      albumCategory: parentAlbum.category,
+      googleDriveUrl: parentAlbum.googleDriveUrl ?? null,
+    });
+  }
+
+  // Group nicely by album recency and photo order
+  showcase.sort((a, b) => {
+    const albA = albumMap.get(a.albumId);
+    const albB = albumMap.get(b.albumId);
+    const msA = albA?.eventDateMs || Date.parse(albA?.createdAt || "") || 0;
+    const msB = albB?.eventDateMs || Date.parse(albB?.createdAt || "") || 0;
+    if (msB !== msA) return msB - msA;
+    if (a.albumId !== b.albumId) return a.albumId.localeCompare(b.albumId);
+    return a.order - b.order;
+  });
+
+  // Fallback cover cards for published albums that have a cover image but 0 imported photos yet
+  const representedAlbums = new Set(showcase.map((p) => p.albumId));
+  for (const alb of albums) {
+    if (!representedAlbums.has(alb.id) && alb.coverImage) {
+      showcase.push({
+        id: `cover-${alb.id}`,
+        albumId: alb.id,
+        imageUrl: alb.coverImage,
+        storagePath: "",
+        caption: alb.title,
+        order: 0,
+        published: true,
+        albumTitle: alb.title,
+        albumSlug: alb.slug,
+        albumCategory: alb.category,
+        googleDriveUrl: alb.googleDriveUrl ?? null,
+        createdAt: alb.createdAt,
+      });
+    }
+  }
+
+  return {
+    albums,
+    photos: showcase.slice(0, maxTotal),
+  };
+}
+
+/**
+ * Verifies server-side that `fileId` belongs to a published photo inside a published album
+ * OR is used as the published `coverImage` of a published album.
+ */
+export async function getPublishedDriveAssetByFileId(
+  fileId: string
+): Promise<{
+  driveFileId: string;
+  mimeType?: string;
+  album: GalleryAlbum;
+  photo: GalleryPhoto | null;
+} | null> {
+  const cleanId = fileId.trim();
+  if (!cleanId) return null;
+
+  const adminDb = tryGetAdminDb();
+  if (!adminDb) return null;
+
+  try {
+    const photosSnap = await adminDb
+      .collection(GALLERY_PHOTOS_COLLECTION)
+      .where("driveFileId", "==", cleanId)
+      .get();
+
+    for (const docSnap of photosSnap.docs) {
+      const photo = normalizePhotoDoc(
+        docSnap.id,
+        (docSnap.data() || {}) as Record<string, unknown>
+      );
+      if (!photo.published || !photo.albumId) continue;
+
+      const albumSnap = await adminDb
+        .collection(GALLERY_ALBUMS_COLLECTION)
+        .doc(photo.albumId)
+        .get();
+      if (!albumSnap.exists) continue;
+      const album = normalizeAlbumDoc(
+        albumSnap.id,
+        (albumSnap.data() || {}) as Record<string, unknown>
+      );
+      if (!album.published) continue;
+
+      return {
+        driveFileId: cleanId,
+        mimeType: photo.mimeType || photo.contentType,
+        album,
+        photo,
+      };
+    }
+
+    // Also allow published album cover image referencing `/api/gallery/drive-image/<fileId>`
+    const expectedCoverUrl = buildDriveImageProxyUrl(cleanId);
+    const coverAlbumsSnap = await adminDb
+      .collection(GALLERY_ALBUMS_COLLECTION)
+      .where("published", "==", true)
+      .where("coverImage", "==", expectedCoverUrl)
+      .limit(1)
+      .get();
+
+    if (!coverAlbumsSnap.empty) {
+      const d = coverAlbumsSnap.docs[0];
+      const album = normalizeAlbumDoc(d.id, (d.data() || {}) as Record<string, unknown>);
+      if (album.published) {
+        return {
+          driveFileId: cleanId,
+          album,
+          photo: null,
+        };
+      }
+    }
+
+    return null;
+  } catch (error) {
+    console.error("[Gallery] Error verifying published Drive file:", error);
+    return null;
+  }
 }

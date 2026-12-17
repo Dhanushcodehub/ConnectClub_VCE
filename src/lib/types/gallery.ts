@@ -45,10 +45,32 @@ export interface GalleryPhoto {
   order: number;
   published: boolean;
   driveFileId?: string | null;
+  fileName?: string;
+  mimeType?: string;
+  source?: string;
   sizeBytes?: number;
   contentType?: string;
   createdAt: string;
   updatedAt?: string;
+}
+
+export interface ShowcaseGalleryPhoto extends GalleryPhoto {
+  albumTitle: string;
+  albumSlug: string;
+  albumCategory: string;
+  googleDriveUrl?: string | null;
+}
+
+export const DRIVE_FILE_ID_PATTERN = /^[A-Za-z0-9_-]{8,128}$/;
+
+export function normalizeGalleryMimeType(rawMime: string | undefined | null): string {
+  const mime = (rawMime || "").toLowerCase().trim();
+  if (mime === "image/jpg") return "image/jpeg";
+  return mime;
+}
+
+export function buildDriveImageProxyUrl(driveFileId: string): string {
+  return `/api/gallery/drive-image/${encodeURIComponent(driveFileId.trim())}`;
 }
 
 export const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;

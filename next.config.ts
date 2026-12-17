@@ -82,7 +82,7 @@ const nextConfig: NextConfig = {
         ],
       },
       {
-        source: "/api/(.*)",
+        source: "/api/((?!gallery/).*)",
         headers: [
           {
             key: "Cache-Control",

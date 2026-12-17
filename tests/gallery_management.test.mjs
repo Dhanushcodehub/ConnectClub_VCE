@@ -42,6 +42,11 @@ test("Firestore rules lock all gallery collections to admin-only writes and publ
     /match \/gallery_photos\/\{photoId\}[\s\S]*?allow create:\s*if isAdmin\(\) && isValidGalleryPhoto/,
     "Only admins can create validated gallery_photos"
   );
+  assert.match(
+    rules,
+    /function isValidGalleryPhoto\(data\)[\s\S]*?'fileName'[\s\S]*?'mimeType'[\s\S]*?'source'[\s\S]*?\^\/api\/gallery\//,
+    "gallery_photos rules must allow Drive metadata and internal /api/gallery/ proxy URLs without requiring storagePath"
+  );
 });
 
 test("Firebase Storage rules block member uploads, directory listing, and non-image files in /gallery", () => {
@@ -130,22 +135,21 @@ test("Member gallery page is strictly read-only without upload or delete actions
   );
 });
 
-test("Photo and album deletion endpoints clean up Firebase Storage objects and keep photoCount accurate", () => {
+test("Photo and album deletion/import endpoints do not use Firebase Storage APIs and keep photoCount accurate", () => {
   const deletePhotoRoute = readProjectFile("src/app/api/admin/gallery/photos/[id]/route.ts");
   const deleteAlbumRoute = readProjectFile("src/app/api/admin/gallery/albums/[id]/route.ts");
   const createPhotoRoute = readProjectFile("src/app/api/admin/gallery/photos/route.ts");
+  const driveImportRoute = readProjectFile("src/app/api/admin/gallery/drive/import/route.ts");
 
   assert.ok(
-    deletePhotoRoute.includes("deleteGalleryFileFromStorage"),
-    "Photo DELETE route must remove Firebase Storage object"
+    !deletePhotoRoute.includes("galleryStorage") &&
+      !deleteAlbumRoute.includes("galleryStorage") &&
+      !driveImportRoute.includes("galleryStorage"),
+    "Drive gallery workflow must NOT import or call Firebase Storage APIs"
   );
   assert.ok(
     deletePhotoRoute.includes("photoCount: remainingDocs.length"),
     "Photo DELETE route must recount remaining album photos atomically"
-  );
-  assert.ok(
-    deleteAlbumRoute.includes("deleteGalleryFileFromStorage"),
-    "Album DELETE route must remove all photo and cover Firebase Storage objects"
   );
   assert.ok(
     createPhotoRoute.includes("updatedPhotoCount = currentCount + uniqueItems.length") &&
@@ -278,20 +282,36 @@ test("Google Drive URL validator accepts valid sharing links and rejects malicio
   assert.equal(isValidDrive("http://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp"), false);
 });
 
-test("Storage bucket resolution supports both .firebasestorage.app and .appspot.com and uploader waits for Firestore commit", () => {
-  const adminTs = readProjectFile("src/lib/firebase/admin.ts");
-  const storageTs = readProjectFile("src/lib/firebase/galleryStorage.ts");
-  const uploaderTsx = readProjectFile("src/components/admin/gallery/AdminPhotoUploader.tsx");
-  const photosApi = readProjectFile("src/app/api/admin/gallery/photos/route.ts");
+test("Public Drive image proxy validates fileIds, checks published status, avoids arbitrary URLs, and sets cache headers", () => {
+  const proxyRoute = readProjectFile("src/app/api/gallery/drive-image/[fileId]/route.ts");
+  const galleryLib = readProjectFile("src/lib/firebase/gallery.ts");
+  const nextConfig = readProjectFile("next.config.ts");
 
-  assert.ok(adminTs.includes("getCandidateStorageBuckets"));
-  assert.ok(adminTs.includes(".firebasestorage.app") && adminTs.includes(".appspot.com"));
-  assert.ok(storageTs.includes("isBucketNotFoundError") && storageTs.includes("formatStorageError"));
-  assert.ok(uploaderTsx.includes('status: "saving"') && uploaderTsx.includes("Retry Failed"));
-  assert.ok(photosApi.includes("photoCount: updatedPhotoCount"));
+  assert.ok(
+    proxyRoute.includes("DRIVE_FILE_ID_PATTERN") &&
+      proxyRoute.includes("getPublishedDriveAssetByFileId") &&
+      proxyRoute.includes("downloadDriveImageBuffer") &&
+      proxyRoute.includes('"Cache-Control"') &&
+      proxyRoute.includes('"X-Content-Type-Options": "nosniff"'),
+    "Image proxy must validate IDs, check publication status, verify image bytes, and cache safely"
+  );
+  assert.ok(
+    !proxyRoute.includes("searchParams.get(\"url\")") &&
+      !proxyRoute.includes("searchParams.get(\"target\")"),
+    "Proxy must never accept arbitrary external URLs as destinations"
+  );
+  assert.ok(
+    galleryLib.includes("buildDriveImageProxyUrl(driveFileId)") &&
+      galleryLib.includes('safeImg.includes("googleusercontent.com")'),
+    "normalizePhotoDoc must canonicalize Drive photos to the internal proxy and never keep temporary thumbnailLink URLs"
+  );
+  assert.ok(
+    nextConfig.includes('"/api/((?!gallery/).*)"'),
+    "next.config.ts must allow /api/gallery/* routes to emit public Cache-Control headers"
+  );
 });
 
-test("Google Drive import APIs enforce admin auth, keep GOOGLE_DRIVE_API_KEY server-only, paginate folders, and transfer files into Firebase Storage", () => {
+test("Google Drive gallery workflow enforces admin auth, keeps GOOGLE_DRIVE_API_KEY server-only, simplifies Admin UI, and preserves 3-row marquee", () => {
   const driveRoutes = [
     "src/app/api/admin/gallery/drive/list/route.ts",
     "src/app/api/admin/gallery/drive/import/route.ts",
@@ -307,13 +327,37 @@ test("Google Drive import APIs enforce admin auth, keep GOOGLE_DRIVE_API_KEY ser
   const drivePanel = readProjectFile("src/components/admin/gallery/GoogleDriveImportPanel.tsx");
   const adminGallery = readProjectFile("src/app/admin/gallery/page.tsx");
   const importRoute = readProjectFile("src/app/api/admin/gallery/drive/import/route.ts");
+  const publicGalleryPage = readProjectFile("src/app/gallery/page.tsx");
+  const publicGalleryClient = readProjectFile("src/app/gallery/GalleryClient.tsx");
+  const albumGalleryClient = readProjectFile("src/app/gallery/[slug]/AlbumGalleryClient.tsx");
 
   assert.ok(driveHelper.includes("GOOGLE_DRIVE_API_KEY"));
   assert.ok(driveHelper.includes("nextPageToken") && driveHelper.includes("pageToken"));
   assert.ok(!drivePanel.includes("GOOGLE_DRIVE_API_KEY"), "Client must never reference Drive API key");
   assert.ok(!adminGallery.includes("GOOGLE_DRIVE_API_KEY"), "Admin UI must never reference Drive API key");
-  assert.ok(importRoute.includes("uploadGalleryBufferToStorage") && importRoute.includes("deleteGalleryFileFromStorage"));
-  assert.ok(adminGallery.includes("Albums") && adminGallery.includes("Upload Photos") && adminGallery.includes("Google Drive Import"));
+  assert.ok(
+    !importRoute.includes("uploadGalleryBufferToStorage") &&
+      importRoute.includes('source: "google-drive"') &&
+      importRoute.includes("fileName") &&
+      importRoute.includes("mimeType"),
+    "Drive import must persist Drive metadata directly to Firestore without Firebase Storage"
+  );
+  assert.ok(
+    adminGallery.includes('"Albums"') &&
+      adminGallery.includes('"Google Drive Import"') &&
+      adminGallery.includes('"Published Photos"'),
+    "Admin Gallery UI must present simplified Albums, Google Drive Import, and Published Photos sections"
+  );
+  assert.ok(
+    publicGalleryPage.includes("getPublishedShowcasePhotos") &&
+      publicGalleryClient.includes("MarqueeRow") &&
+      !publicGalleryClient.includes('"gallery_media"'),
+    "Public /gallery must preserve 3-row marquee and render published Drive photos instead of direct gallery_media listener"
+  );
+  assert.ok(
+    albumGalleryClient.includes("View Full Album on Google Drive"),
+    "Public album detail page must show optional View Full Album on Google Drive link"
+  );
 });
 
 

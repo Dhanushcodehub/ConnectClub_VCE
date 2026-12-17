@@ -12,9 +12,7 @@ import {
 } from "@/lib/firebase/gallery";
 import {
   sanitizeAlbumInput,
-  sanitizeStoragePath,
 } from "@/lib/security/galleryValidation";
-import { deleteGalleryFileFromStorage } from "@/lib/firebase/galleryStorage";
 import { parseEventDateMs } from "@/lib/types/gallery";
 
 export const runtime = "nodejs";
@@ -93,7 +91,6 @@ export async function PATCH(
 
     const existingData = (existingSnap.data() || {}) as Record<string, unknown>;
     const oldSlug = typeof existingData.slug === "string" ? existingData.slug : id;
-    const oldCoverStoragePath = sanitizeStoragePath(existingData.coverStoragePath);
 
     const parsed = sanitizeAlbumInput(body, false);
     if (!parsed.valid) {
@@ -168,16 +165,6 @@ export async function PATCH(
       }
     }
 
-    // Clean up replaced cover file in Storage only if it was in gallery/covers/
-    if (
-      body.coverStoragePath !== undefined &&
-      oldCoverStoragePath &&
-      oldCoverStoragePath !== parsed.data.coverStoragePath &&
-      oldCoverStoragePath.startsWith("gallery/covers/")
-    ) {
-      await deleteGalleryFileFromStorage(oldCoverStoragePath);
-    }
-
     await logAuditEvent(db, {
       actorUid: caller.uid,
       actorEmail: caller.email,
@@ -238,31 +225,13 @@ export async function DELETE(
 
     const albumData = (albumSnap.data() || {}) as Record<string, unknown>;
     const slug = typeof albumData.slug === "string" ? albumData.slug : id;
-    const coverStoragePath = sanitizeStoragePath(albumData.coverStoragePath);
 
     const photosSnap = await db
       .collection(GALLERY_PHOTOS_COLLECTION)
       .where("albumId", "==", id)
       .get();
 
-    const storagePaths = new Set<string>();
-    if (coverStoragePath) {
-      storagePaths.add(coverStoragePath);
-    }
-    for (const pDoc of photosSnap.docs) {
-      const pPath = sanitizeStoragePath(pDoc.data()?.storagePath);
-      if (pPath) storagePaths.add(pPath);
-    }
-
-    // Delete Storage files in bounded parallel batches
-    const pathsArray = Array.from(storagePaths);
-    for (let i = 0; i < pathsArray.length; i += 10) {
-      await Promise.all(
-        pathsArray.slice(i, i + 10).map((p) => deleteGalleryFileFromStorage(p))
-      );
-    }
-
-    // Delete all photo docs in batches + delete album doc
+    // Delete all photo docs in batches + delete album doc (Firestore only; keeps Firebase Spark free)
     const CHUNK_SIZE = 400;
     for (let i = 0; i < photosSnap.docs.length; i += CHUNK_SIZE) {
       const batch = db.batch();
@@ -282,7 +251,6 @@ export async function DELETE(
       meta: {
         title: albumData.title,
         deletedPhotosCount: photosSnap.docs.length,
-        deletedStorageObjects: pathsArray.length,
       },
     });
 

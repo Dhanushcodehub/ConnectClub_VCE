@@ -46,7 +46,7 @@ interface GoogleDriveImportPanelProps {
   onAlbumUpdated: (album: GalleryAlbum) => void;
 }
 
-const DRIVE_IMPORT_CHUNK = 5;
+const DRIVE_IMPORT_CHUNK = 25;
 
 function DriveCandidateThumb({
   fileId,
@@ -129,6 +129,7 @@ export function GoogleDriveImportPanel({
   const [saveLinkToAlbum, setSaveLinkToAlbum] = useState(true);
 
   const [fetching, setFetching] = useState(false);
+  const [hasFetched, setHasFetched] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [folderName, setFolderName] = useState("");
   const [subfoldersScanned, setSubfoldersScanned] = useState(0);
@@ -154,6 +155,7 @@ export function GoogleDriveImportPanel({
     }
 
     setFetching(true);
+    setHasFetched(false);
     setFetchError(null);
     setFiles([]);
     setSkippedFiles([]);
@@ -185,6 +187,7 @@ export function GoogleDriveImportPanel({
       setSubfoldersScanned(data.subfoldersScanned || 0);
       setFiles(found);
       setSkippedFiles(Array.isArray(data.skipped) ? data.skipped : []);
+      setHasFetched(true);
 
       // Pre-select all images not already imported into this album
       const defaultSelected = new Set(
@@ -207,11 +210,19 @@ export function GoogleDriveImportPanel({
         }
       }
 
-      toast.success(
-        `Found ${found.length} ${found.length === 1 ? "photo" : "photos"} in "${
-          data.folderName || "Drive Folder"
-        }".`
-      );
+      if (found.length === 0) {
+        toast.info(
+          `No supported images (JPEG, PNG, WebP, GIF, AVIF) were found in "${
+            data.folderName || "Drive Folder"
+          }".`
+        );
+      } else {
+        toast.success(
+          `Found ${found.length} ${found.length === 1 ? "photo" : "photos"} in "${
+            data.folderName || "Drive Folder"
+          }".`
+        );
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to fetch folder.";
       setFetchError(msg);
@@ -386,7 +397,7 @@ export function GoogleDriveImportPanel({
             Google Drive Folder Import
           </h3>
           <p className="text-xs text-white/45 mt-0.5">
-            Paste a public Google Drive folder link (&ldquo;Anyone with the link&rdquo;), preview all images, and import selected photos into Firebase Storage.
+            Paste a public Google Drive folder link (&ldquo;Anyone with the link – Viewer&rdquo;), preview all images, and import photo metadata directly into Firestore (zero Firebase Storage required).
           </p>
         </div>
 
@@ -553,7 +564,7 @@ export function GoogleDriveImportPanel({
           {importing && importProgress.total > 0 && (
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs text-white/70">
-                <span>Transferring photos from Google Drive to Firebase Storage...</span>
+                <span>Saving verified Google Drive photo metadata to Firestore...</span>
                 <span>
                   {importProgress.processed} / {importProgress.total}
                 </span>
@@ -664,6 +675,21 @@ export function GoogleDriveImportPanel({
               </ul>
             </details>
           )}
+        </div>
+      )}
+
+      {hasFetched && !fetching && !fetchError && files.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-white/10 bg-white/[0.02] p-8 text-center space-y-2">
+          <FolderOpen className="w-9 h-9 text-white/25 mx-auto" />
+          <h4 className="text-sm font-bold text-white">
+            No supported images found in &ldquo;{folderName || "Drive Folder"}&rdquo;
+          </h4>
+          <p className="text-xs text-white/45 max-w-md mx-auto">
+            Only JPEG, PNG, WebP, GIF, and AVIF images up to 10 MB are supported.
+            {skippedFiles.length > 0
+              ? ` (${skippedFiles.length} unsupported or oversized file(s) were skipped.)`
+              : " Ensure the folder is shared publicly and contains image files."}
+          </p>
         </div>
       )}
     </div>

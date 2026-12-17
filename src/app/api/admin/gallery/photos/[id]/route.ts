@@ -4,9 +4,6 @@ import { FieldValue } from "firebase-admin/firestore";
 import { requireAdminRequest, authErrorResponse } from "@/lib/firebase/requestAuth";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { logAuditEvent } from "@/lib/firebase/auditLog";
-import { getSafeMediaUrl } from "@/lib/security/sanitizeUrl";
-import { sanitizeStoragePath } from "@/lib/security/galleryValidation";
-import { deleteGalleryFileFromStorage } from "@/lib/firebase/galleryStorage";
 import {
   GALLERY_ALBUMS_COLLECTION,
   GALLERY_PHOTOS_COLLECTION,
@@ -24,7 +21,10 @@ export async function PATCH(
   try {
     caller = await requireAdminRequest(req);
   } catch (error) {
-    return authErrorResponse(error) ?? NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return (
+      authErrorResponse(error) ??
+      NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    );
   }
 
   try {
@@ -42,8 +42,6 @@ export async function PATCH(
     }
 
     const existing = existingSnap.data() || {};
-    const oldStoragePath = sanitizeStoragePath(existing.storagePath);
-    const oldImageUrl = typeof existing.imageUrl === "string" ? existing.imageUrl : "";
     const albumId = typeof existing.albumId === "string" ? existing.albumId : "";
 
     const updatePayload: Record<string, unknown> = {
@@ -56,59 +54,34 @@ export async function PATCH(
     if (typeof body.order === "number" && Number.isFinite(body.order) && body.order >= 0) {
       updatePayload.order = Math.round(body.order);
     }
-
-    let replacedStorage = false;
-    if (body.imageUrl !== undefined || body.storagePath !== undefined) {
-      const nextUrl = getSafeMediaUrl(body.imageUrl, "");
-      const nextStoragePath = sanitizeStoragePath(body.storagePath);
-      if (!nextUrl || !nextStoragePath) {
-        return NextResponse.json(
-          { error: "Replacement image requires both a valid imageUrl and storagePath." },
-          { status: 400 }
-        );
-      }
-      updatePayload.imageUrl = nextUrl;
-      updatePayload.storagePath = nextStoragePath;
-      if (typeof body.sizeBytes === "number" && body.sizeBytes > 0) {
-        updatePayload.sizeBytes = Math.round(body.sizeBytes);
-      }
-      if (typeof body.contentType === "string") {
-        updatePayload.contentType = body.contentType.trim();
-      }
-      replacedStorage = Boolean(oldStoragePath && oldStoragePath !== nextStoragePath);
+    if (typeof body.published === "boolean") {
+      updatePayload.published = body.published;
     }
 
     await photoRef.update(updatePayload);
 
-    // If photo was replaced and the album cover used the old URL, keep album cover synced
+    let linkedEventId = "";
+    let slug = albumId;
     if (albumId) {
-      const albumRef = db.collection(GALLERY_ALBUMS_COLLECTION).doc(albumId);
-      const albumSnap = await albumRef.get();
+      const albumSnap = await db.collection(GALLERY_ALBUMS_COLLECTION).doc(albumId).get();
       if (albumSnap.exists) {
         const albumData = albumSnap.data() || {};
-        if (replacedStorage && albumData.coverImage === oldImageUrl && typeof updatePayload.imageUrl === "string") {
-          await albumRef.update({
-            coverImage: updatePayload.imageUrl,
-            updatedAt: FieldValue.serverTimestamp(),
-          });
-        }
-        const slug = String(albumData.slug || albumId);
-        revalidatePath(`/gallery/${slug}`);
-        revalidatePath("/gallery");
+        slug = String(albumData.slug || albumId);
+        linkedEventId =
+          typeof albumData.eventId === "string" ? albumData.eventId.trim() : "";
       }
-    }
-
-    if (replacedStorage && oldStoragePath) {
-      await deleteGalleryFileFromStorage(oldStoragePath);
+      revalidatePath(`/gallery/${slug}`);
+      revalidatePath("/gallery");
+      if (linkedEventId) revalidatePath(`/events/${linkedEventId}`);
     }
 
     await logAuditEvent(db, {
       actorUid: caller.uid,
       actorEmail: caller.email,
-      action: replacedStorage ? "gallery.photo.replace" : "gallery.photo.update",
+      action: "gallery.photo.update",
       targetType: "gallery_photo",
       targetId: id,
-      meta: { albumId },
+      meta: { albumId, updatedFields: Object.keys(updatePayload) },
     });
 
     const updatedSnap = await photoRef.get();
@@ -135,7 +108,10 @@ export async function DELETE(
   try {
     caller = await requireAdminRequest(req);
   } catch (error) {
-    return authErrorResponse(error) ?? NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return (
+      authErrorResponse(error) ??
+      NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    );
   }
 
   try {
@@ -143,11 +119,11 @@ export async function DELETE(
     const db = getAdminDb();
     const photoRef = db.collection(GALLERY_PHOTOS_COLLECTION).doc(id);
 
-    let storagePathToDelete = "";
     let albumId = "";
     let albumSlug = "";
     let linkedEventId = "";
     let deletedImageUrl = "";
+    let remainingCount = 0;
 
     await db.runTransaction(async (tx) => {
       const photoSnap = await tx.get(photoRef);
@@ -155,7 +131,6 @@ export async function DELETE(
         throw new Error("PHOTO_NOT_FOUND");
       }
       const pData = photoSnap.data() || {};
-      storagePathToDelete = sanitizeStoragePath(pData.storagePath);
       albumId = typeof pData.albumId === "string" ? pData.albumId : "";
       deletedImageUrl = typeof pData.imageUrl === "string" ? pData.imageUrl : "";
 
@@ -166,19 +141,31 @@ export async function DELETE(
           db.collection(GALLERY_PHOTOS_COLLECTION).where("albumId", "==", albumId)
         );
         const remainingDocs = siblingSnap.docs.filter((d) => d.id !== id);
+        remainingCount = remainingDocs.length;
         if (albumSnap.exists) {
           const albumData = albumSnap.data() || {};
           albumSlug = typeof albumData.slug === "string" ? albumData.slug : albumId;
-          linkedEventId = typeof albumData.eventId === "string" ? albumData.eventId.trim() : "";
+          linkedEventId =
+            typeof albumData.eventId === "string" ? albumData.eventId.trim() : "";
           const albumUpdate: Record<string, unknown> = {
             photoCount: remainingDocs.length,
             updatedAt: FieldValue.serverTimestamp(),
           };
           if (albumData.coverImage === deletedImageUrl) {
-            const nextCover = remainingDocs
+            const firstRemaining = remainingDocs
               .sort((a, b) => Number(a.data()?.order || 0) - Number(b.data()?.order || 0))[0]
-              ?.data()?.imageUrl;
-            albumUpdate.coverImage = typeof nextCover === "string" ? nextCover : "";
+              ?.data();
+            const nextFileId =
+              typeof firstRemaining?.driveFileId === "string"
+                ? firstRemaining.driveFileId.trim()
+                : "";
+            const nextUrl =
+              nextFileId
+                ? `/api/gallery/drive-image/${encodeURIComponent(nextFileId)}`
+                : typeof firstRemaining?.imageUrl === "string"
+                  ? firstRemaining.imageUrl
+                  : "";
+            albumUpdate.coverImage = nextUrl;
           }
           tx.update(albumRef, albumUpdate);
         }
@@ -187,19 +174,13 @@ export async function DELETE(
       tx.delete(photoRef);
     });
 
-    const storageResult = await deleteGalleryFileFromStorage(storagePathToDelete);
-
     await logAuditEvent(db, {
       actorUid: caller.uid,
       actorEmail: caller.email,
       action: "gallery.photo.delete",
       targetType: "gallery_photo",
       targetId: id,
-      meta: {
-        albumId,
-        storagePath: storagePathToDelete,
-        storageDeleted: storageResult.deleted,
-      },
+      meta: { albumId, remainingCount },
     });
 
     revalidatePath("/gallery");
@@ -213,7 +194,7 @@ export async function DELETE(
     return NextResponse.json({
       success: true,
       deletedPhotoId: id,
-      storageDeleted: storageResult.deleted,
+      photoCount: remainingCount,
     });
   } catch (error) {
     if (error instanceof Error && error.message === "PHOTO_NOT_FOUND") {

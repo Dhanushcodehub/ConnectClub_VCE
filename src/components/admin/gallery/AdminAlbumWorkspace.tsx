@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import imageCompression from "browser-image-compression";
 import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
   Check,
+  DownloadCloud,
   Edit3,
   ExternalLink,
   Eye,
@@ -15,7 +15,6 @@ import {
   GripVertical,
   ImagePlus,
   Loader2,
-  RefreshCw,
   Star,
   Trash2,
 } from "lucide-react";
@@ -25,10 +24,8 @@ import {
   formatGalleryDate,
   GalleryAlbum,
   GalleryPhoto,
-  validateGalleryImageMeta,
 } from "@/lib/types/gallery";
-import { SafeGalleryImage } from "@/components/gallery/SafeGalleryImage";
-import { AdminPhotoUploader } from "./AdminPhotoUploader";
+import { AdminPhotoThumb } from "./AdminPhotoThumb";
 
 interface AdminAlbumWorkspaceProps {
   album: GalleryAlbum;
@@ -36,6 +33,7 @@ interface AdminAlbumWorkspaceProps {
   onEditAlbum: (album: GalleryAlbum) => void;
   onAlbumUpdated: (album: GalleryAlbum) => void;
   onRequestDeleteAlbum: (album: GalleryAlbum) => void;
+  onOpenDriveImport: (album: GalleryAlbum) => void;
 }
 
 export function AdminAlbumWorkspace({
@@ -44,6 +42,7 @@ export function AdminAlbumWorkspace({
   onEditAlbum,
   onAlbumUpdated,
   onRequestDeleteAlbum,
+  onOpenDriveImport,
 }: AdminAlbumWorkspaceProps) {
   const { user } = useAuth();
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
@@ -51,13 +50,9 @@ export function AdminAlbumWorkspace({
   const [editingCaptions, setEditingCaptions] = useState<Record<string, string>>({});
   const [savingPhotoId, setSavingPhotoId] = useState<string | null>(null);
   const [deletingPhotoId, setDeletingPhotoId] = useState<string | null>(null);
-  const [replacingPhotoId, setReplacingPhotoId] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
   const [draggedPhotoId, setDraggedPhotoId] = useState<string | null>(null);
   const [togglingPublish, setTogglingPublish] = useState(false);
-
-  const replaceInputRef = useRef<HTMLInputElement>(null);
-  const replaceTargetIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -105,6 +100,9 @@ export function AdminAlbumWorkspace({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to update status.");
       onAlbumUpdated(data.album);
+      setPhotos((prev) =>
+        prev.map((p) => ({ ...p, published: Boolean(data.album.published) }))
+      );
       toast.success(
         data.album.published ? "Album published to public gallery." : "Album set to draft (hidden)."
       );
@@ -144,7 +142,11 @@ export function AdminAlbumWorkspace({
 
   const handleDeletePhoto = async (photo: GalleryPhoto) => {
     if (!user || deletingPhotoId) return;
-    if (!confirm("Delete this photo permanently from Firestore and Firebase Storage?")) {
+    if (
+      !confirm(
+        "Remove this photo from this album? (This only deletes Firestore metadata; your Google Drive file stays intact.)"
+      )
+    ) {
       return;
     }
 
@@ -168,7 +170,7 @@ export function AdminAlbumWorkspace({
             ? remaining[0]?.imageUrl || ""
             : album.coverImage,
       });
-      toast.success("Photo and Storage file deleted.");
+      toast.success("Photo removed from album.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to delete photo.");
     } finally {
@@ -197,71 +199,6 @@ export function AdminAlbumWorkspace({
       toast.success("Album cover image updated.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to set cover.");
-    }
-  };
-
-  const handleReplaceFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    const targetId = replaceTargetIdRef.current;
-    if (replaceInputRef.current) replaceInputRef.current.value = "";
-    if (!file || !targetId || !user) return;
-
-    const check = validateGalleryImageMeta(file);
-    if (!check.valid) {
-      toast.error(check.error || "Invalid replacement image.");
-      return;
-    }
-
-    setReplacingPhotoId(targetId);
-    try {
-      let prepared: File = file;
-      try {
-        prepared = await imageCompression(file, {
-          maxSizeMB: 1.8,
-          maxWidthOrHeight: 2400,
-          useWebWorker: false,
-        });
-      } catch {
-        // Fallback to raw file
-      }
-
-      const token = await user.getIdToken();
-      const formData = new FormData();
-      formData.append("file", prepared, file.name);
-      formData.append("kind", "photo");
-      formData.append("albumId", album.id);
-
-      const uploadRes = await fetch("/api/admin/gallery/upload", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
-      const uploaded = await uploadRes.json();
-      if (!uploadRes.ok) throw new Error(uploaded.error || "Upload failed.");
-
-      const patchRes = await fetch(`/api/admin/gallery/photos/${targetId}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          imageUrl: uploaded.imageUrl,
-          storagePath: uploaded.storagePath,
-          sizeBytes: uploaded.sizeBytes,
-          contentType: uploaded.contentType,
-        }),
-      });
-      const patched = await patchRes.json();
-      if (!patchRes.ok) throw new Error(patched.error || "Failed to replace photo.");
-
-      setPhotos((prev) => prev.map((p) => (p.id === targetId ? patched.photo : p)));
-      toast.success("Photo replaced and previous Storage file cleaned up.");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to replace image.");
-    } finally {
-      setReplacingPhotoId(null);
-      replaceTargetIdRef.current = null;
     }
   };
 
@@ -326,14 +263,6 @@ export function AdminAlbumWorkspace({
 
   return (
     <div className="space-y-6">
-      <input
-        ref={replaceInputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-        onChange={handleReplaceFileSelected}
-        className="hidden"
-      />
-
       {/* Album Control Bar */}
       <div className="rounded-3xl bg-[#0C0C12] border border-white/[0.08] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="space-y-2 min-w-0">
@@ -369,6 +298,15 @@ export function AdminAlbumWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => onOpenDriveImport(album)}
+            className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/35 text-xs font-bold uppercase tracking-wider text-emerald-200 flex items-center gap-2 transition-colors cursor-pointer"
+          >
+            <DownloadCloud className="w-4 h-4" />
+            Import from Google Drive
+          </button>
+
           <button
             type="button"
             disabled={togglingPublish}
@@ -416,26 +354,6 @@ export function AdminAlbumWorkspace({
         </div>
       </div>
 
-      {/* Batch Photo Uploader */}
-      <AdminPhotoUploader
-        albumId={album.id}
-        onPhotosAdded={(newPhotos, updatedPhotoCount) => {
-          setPhotos((prev) => {
-            const seen = new Set(prev.map((p) => p.id));
-            const next = [...prev, ...newPhotos.filter((p) => !seen.has(p.id))];
-            onAlbumUpdated({
-              ...album,
-              photoCount:
-                typeof updatedPhotoCount === "number"
-                  ? updatedPhotoCount
-                  : next.length,
-              coverImage: album.coverImage || newPhotos[0]?.imageUrl || "",
-            });
-            return next;
-          });
-        }}
-      />
-
       {/* Album Photos Management Grid */}
       <div className="rounded-3xl bg-[#0C0C12] border border-white/[0.08] p-5 sm:p-6">
         <div className="flex items-center justify-between gap-4 mb-5">
@@ -456,14 +374,19 @@ export function AdminAlbumWorkspace({
             <p className="text-sm">Loading album photos...</p>
           </div>
         ) : photos.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 border-2 border-dashed border-white/10 rounded-2xl text-white/40 text-center px-4">
-            <ImagePlus className="w-10 h-10 mb-3 opacity-30" />
+          <div className="flex flex-col items-center justify-center py-16 border-2 border-dashed border-white/10 rounded-2xl text-white/40 text-center px-4 space-y-3">
+            <ImagePlus className="w-10 h-10 opacity-30" />
             <p className="text-sm font-medium text-white/60">
-              No photos in this album yet.
+              No photos imported into this album yet.
             </p>
-            <p className="text-xs text-white/35 mt-1">
-              Use the batch uploader above to add event photos.
-            </p>
+            <button
+              type="button"
+              onClick={() => onOpenDriveImport(album)}
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-xs font-bold uppercase tracking-wider text-white inline-flex items-center gap-2 cursor-pointer"
+            >
+              <DownloadCloud className="w-4 h-4" />
+              Import from Google Drive
+            </button>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
@@ -490,8 +413,10 @@ export function AdminAlbumWorkspace({
                   }`}
                 >
                   <div className="relative aspect-[4/3] bg-black overflow-hidden">
-                    <SafeGalleryImage
+                    <AdminPhotoThumb
                       src={photo.imageUrl}
+                      driveFileId={photo.driveFileId}
+                      published={album.published && photo.published}
                       alt={photo.caption || `Album photo ${idx + 1}`}
                       sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                       className="object-cover"
@@ -511,16 +436,9 @@ export function AdminAlbumWorkspace({
                         </span>
                       )}
                     </div>
-
-                    {replacingPhotoId === photo.id && (
-                      <div className="absolute inset-0 bg-black/75 flex items-center justify-center z-20">
-                        <Loader2 className="w-6 h-6 animate-spin text-primary" />
-                      </div>
-                    )}
                   </div>
 
                   <div className="p-3.5 space-y-3 flex-1 flex flex-col justify-between">
-                    {/* Caption Input */}
                     <div className="flex gap-1.5">
                       <input
                         type="text"
@@ -551,7 +469,6 @@ export function AdminAlbumWorkspace({
                       )}
                     </div>
 
-                    {/* Controls */}
                     <div className="flex items-center justify-between gap-1 pt-2 border-t border-white/[0.06]">
                       <div className="flex items-center gap-1">
                         <button
@@ -588,23 +505,10 @@ export function AdminAlbumWorkspace({
                         </button>
                         <button
                           type="button"
-                          disabled={replacingPhotoId === photo.id}
-                          onClick={() => {
-                            replaceTargetIdRef.current = photo.id;
-                            replaceInputRef.current?.click();
-                          }}
-                          aria-label="Replace image"
-                          title="Replace image"
-                          className="min-w-[36px] min-h-[36px] rounded-lg bg-white/[0.05] hover:bg-white/10 text-white/75 flex items-center justify-center cursor-pointer"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
                           disabled={deletingPhotoId === photo.id}
                           onClick={() => handleDeletePhoto(photo)}
                           aria-label="Delete photo"
-                          title="Delete photo"
+                          title="Remove photo from album"
                           className="min-w-[36px] min-h-[36px] rounded-lg bg-red-500/10 hover:bg-red-500/25 text-red-400 flex items-center justify-center cursor-pointer"
                         >
                           {deletingPhotoId === photo.id ? (

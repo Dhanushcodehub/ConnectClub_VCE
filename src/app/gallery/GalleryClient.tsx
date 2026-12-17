@@ -1,49 +1,46 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
-import Image from "next/image";
+import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 import {
   X,
   ZoomIn,
-  Play,
-  Film,
   Images,
   ChevronLeft,
   ChevronRight,
+  ExternalLink,
+  ArrowUpRight,
 } from "lucide-react";
 import { fadeUp, staggerContainer } from "@/lib/animations";
+import {
+  GALLERY_CATEGORIES,
+  GalleryAlbum,
+  ShowcaseGalleryPhoto,
+} from "@/lib/types/gallery";
+import { sanitizeGoogleDriveUrl } from "@/lib/security/galleryValidation";
+import { SafeGalleryImage } from "@/components/gallery/SafeGalleryImage";
 
-type Category =
-  | "All"
-  | "Workshops"
-  | "Hackathons"
-  | "Guest Talks"
-  | "Competitions"
-  | "Team Moments";
-type MediaType = "image" | "video";
+type Category = "All" | (typeof GALLERY_CATEGORIES)[number];
+
+interface GalleryClientProps {
+  initialAlbums?: GalleryAlbum[];
+  initialPhotos?: ShowcaseGalleryPhoto[];
+}
 
 interface MediaItem {
   id: string;
-  type: MediaType;
   src: string;
-  videoUrl?: string;
-  category: Category;
-  album?: string;
+  category: string;
+  albumTitle: string;
+  albumSlug: string;
   alt: string;
-  featured?: boolean;
+  googleDriveUrl?: string | null;
 }
 
-const categories: Category[] = [
-  "All",
-  "Workshops",
-  "Hackathons",
-  "Guest Talks",
-  "Competitions",
-  "Team Moments",
-];
+const categories: Category[] = ["All", ...GALLERY_CATEGORIES];
 
 /* ─── Marquee Row Component ────────────────────────────────────────────────── */
 function MarqueeRow({
@@ -59,7 +56,6 @@ function MarqueeRow({
 }) {
   if (items.length === 0) return null;
 
-  // Duplicate items enough times to fill the screen seamlessly
   const repeated = [...items, ...items, ...items, ...items];
   const dur = items.length * speed;
 
@@ -86,15 +82,9 @@ function MarqueeRow({
           >
             {/* Image */}
             <div className="absolute inset-0">
-              <Image
-                src={
-                  item.type === "video" &&
-                  item.src.match(/\.(mp4|mov|webm|avi)$/i)
-                    ? item.src.replace(/\.(mp4|mov|webm|avi)$/i, ".jpg")
-                    : item.src
-                }
+              <SafeGalleryImage
+                src={item.src}
                 alt={item.alt}
-                fill
                 sizes="420px"
                 className="object-cover transition-transform duration-[1.2s] ease-[cubic-bezier(0.25,0.46,0.45,0.94)] group-hover:scale-110"
               />
@@ -106,21 +96,10 @@ function MarqueeRow({
             {/* Media Type Badge */}
             <div className="absolute top-3 right-3 z-10 opacity-0 group-hover:opacity-100 translate-y-1 group-hover:translate-y-0 transition-all duration-300">
               <div className="px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 flex items-center gap-1.5 text-white/90">
-                {item.type === "video" ? (
-                  <>
-                    <Film className="w-3 h-3" />
-                    <span className="text-[9px] font-bold tracking-wider uppercase">
-                      Video
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Images className="w-3 h-3" />
-                    <span className="text-[9px] font-bold tracking-wider uppercase">
-                      Photo
-                    </span>
-                  </>
-                )}
+                <Images className="w-3 h-3" />
+                <span className="text-[9px] font-bold tracking-wider uppercase">
+                  Photo
+                </span>
               </div>
             </div>
 
@@ -128,7 +107,7 @@ function MarqueeRow({
             <div className="absolute bottom-0 inset-x-0 p-4 md:p-5 translate-y-2 group-hover:translate-y-0 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]">
               <span className="text-[9px] md:text-[10px] text-primary font-bold uppercase tracking-[0.15em] mb-1 block opacity-0 group-hover:opacity-100 transition-opacity duration-300 delay-75">
                 {item.category}
-                {item.album && ` · ${item.album}`}
+                {item.albumTitle ? ` · ${item.albumTitle}` : ""}
               </span>
               <h3 className="text-sm md:text-base font-black text-white uppercase tracking-tight leading-tight drop-shadow-lg line-clamp-2">
                 {item.alt}
@@ -138,11 +117,7 @@ function MarqueeRow({
             {/* Center icon */}
             <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 scale-75 group-hover:scale-100 transition-all duration-300 ease-out pointer-events-none">
               <div className="w-12 h-12 rounded-full bg-white/10 backdrop-blur-xl flex items-center justify-center border border-white/25 shadow-[0_8px_32px_rgba(0,0,0,0.4)]">
-                {item.type === "video" ? (
-                  <Play className="w-5 h-5 text-white ml-0.5" />
-                ) : (
-                  <ZoomIn className="w-5 h-5 text-white" />
-                )}
+                <ZoomIn className="w-5 h-5 text-white" />
               </div>
             </div>
           </div>
@@ -153,39 +128,43 @@ function MarqueeRow({
 }
 
 /* ─── Gallery Page ─────────────────────────────────────────────────────────── */
-export default function GalleryPage() {
+export default function GalleryClient({
+  initialAlbums = [],
+  initialPhotos = [],
+}: GalleryClientProps) {
   const [activeTab, setActiveTab] = useState<Category>("All");
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [mounted, setMounted] = useState(false);
-  const [galleryItems, setGalleryItems] = useState<MediaItem[]>([]);
-  const [loading, setLoading] = useState(true);
   const [visibleCount, setVisibleCount] = useState(24);
+  const mounted = typeof window !== "undefined";
 
-  useEffect(() => {
-    setMounted(true);
+  const galleryItems: MediaItem[] = useMemo(() => {
+    if (initialPhotos.length > 0) {
+      return initialPhotos
+        .filter((p) => Boolean(p.imageUrl))
+        .map((photo) => ({
+          id: photo.id,
+          src: photo.imageUrl,
+          category: photo.albumCategory || "Workshops",
+          albumTitle: photo.albumTitle || "Event Album",
+          albumSlug: photo.albumSlug || "",
+          alt: photo.caption || photo.albumTitle || "Connect Club Moment",
+          googleDriveUrl: sanitizeGoogleDriveUrl(photo.googleDriveUrl),
+        }));
+    }
 
-    import("firebase/firestore").then(
-      ({ collection, query, orderBy, onSnapshot }) => {
-        import("@/lib/firebase/config").then(({ db }) => {
-          const q = query(
-            collection(db, "gallery_media"),
-            orderBy("createdAt", "desc")
-          );
-          const unsubscribe = onSnapshot(q, (snapshot) => {
-            const fetchedItems = snapshot.docs.map((doc) => ({
-              id: doc.id,
-              ...doc.data(),
-            })) as MediaItem[];
-            setGalleryItems(fetchedItems);
-            setLoading(false);
-          });
-
-          return () => unsubscribe();
-        });
-      }
-    );
-  }, []);
+    return initialAlbums
+      .filter((a) => a.published && Boolean(a.coverImage))
+      .map((album) => ({
+        id: `alb-${album.id}`,
+        src: album.coverImage,
+        category: album.category || "Workshops",
+        albumTitle: album.title,
+        albumSlug: album.slug,
+        alt: album.title,
+        googleDriveUrl: sanitizeGoogleDriveUrl(album.googleDriveUrl),
+      }));
+  }, [initialAlbums, initialPhotos]);
 
   /* Body scroll lock */
   useEffect(() => {
@@ -196,10 +175,20 @@ export default function GalleryPage() {
     };
   }, [selectedMedia]);
 
-  const matchedImages = galleryItems.filter(
-    (img) => activeTab === "All" || img.category === activeTab
+  const matchedImages = useMemo(
+    () =>
+      galleryItems.filter(
+        (img) =>
+          activeTab === "All" ||
+          img.category.toLowerCase() === activeTab.toLowerCase()
+      ),
+    [galleryItems, activeTab]
   );
-  const filteredImages = matchedImages.slice(0, visibleCount);
+
+  const filteredImages = useMemo(
+    () => matchedImages.slice(0, visibleCount),
+    [matchedImages, visibleCount]
+  );
 
   const selectTab = (tab: Category) => {
     setActiveTab(tab);
@@ -220,7 +209,7 @@ export default function GalleryPage() {
   const openLightbox = useCallback(
     (item: MediaItem) => {
       const idx = filteredImages.findIndex((i) => i.id === item.id);
-      setSelectedIdx(idx);
+      setSelectedIdx(idx >= 0 ? idx : 0);
       setSelectedMedia(item);
     },
     [filteredImages]
@@ -228,6 +217,7 @@ export default function GalleryPage() {
 
   const navigateLightbox = useCallback(
     (dir: 1 | -1) => {
+      if (filteredImages.length === 0) return;
       const next =
         (selectedIdx + dir + filteredImages.length) % filteredImages.length;
       setSelectedIdx(next);
@@ -278,7 +268,7 @@ export default function GalleryPage() {
                 key={tab}
                 onClick={() => selectTab(tab)}
                 className={cn(
-                  "relative px-5 py-2 rounded-full text-[12px] font-bold uppercase tracking-wider transition-all duration-300 border whitespace-nowrap",
+                  "relative px-5 py-2 rounded-full text-[12px] font-bold uppercase tracking-wider transition-all duration-300 border whitespace-nowrap cursor-pointer",
                   activeTab === tab
                     ? "bg-primary text-white border-primary shadow-[0_0_20px_rgba(147,51,234,0.4)]"
                     : "bg-white/[0.03] text-white/50 hover:bg-white/[0.07] hover:text-white/80 border-white/[0.07] hover:border-white/15"
@@ -288,19 +278,11 @@ export default function GalleryPage() {
               </button>
             ))}
           </div>
-
-          </motion.div>
+        </motion.div>
       </motion.div>
 
       {/* ── Marquee Gallery Rows ────────────────────────────────────────── */}
-      {loading ? (
-        <div className="flex flex-col items-center justify-center py-40 space-y-4">
-          <div className="w-12 h-12 rounded-full border-4 border-white/10 border-t-primary animate-spin" />
-          <p className="text-white/50 text-sm font-medium">
-            Loading gallery...
-          </p>
-        </div>
-      ) : filteredImages.length === 0 ? (
+      {filteredImages.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-40 border border-dashed border-white/10 rounded-3xl mx-6 md:mx-12">
           <Images className="w-14 h-14 text-white/15 mb-5" />
           <p className="text-white/40 font-medium text-lg">
@@ -317,7 +299,7 @@ export default function GalleryPage() {
           transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
           className="flex flex-col gap-3 md:gap-4 w-full overflow-hidden mx-auto max-w-[1280px] px-4 sm:px-6"
         >
-          {/* Row 1 → scrolls left */}
+          {/* Row 1 -> scrolls left */}
           <MarqueeRow
             items={row1.length > 0 ? row1 : filteredImages}
             direction="left"
@@ -325,7 +307,7 @@ export default function GalleryPage() {
             onItemClick={openLightbox}
           />
 
-          {/* Row 2 → scrolls right (reverse) */}
+          {/* Row 2 -> scrolls right (reverse) */}
           <MarqueeRow
             items={row2.length > 0 ? row2 : filteredImages}
             direction="right"
@@ -333,7 +315,7 @@ export default function GalleryPage() {
             onItemClick={openLightbox}
           />
 
-          {/* Row 3 → scrolls left */}
+          {/* Row 3 -> scrolls left */}
           <MarqueeRow
             items={row3.length > 0 ? row3 : filteredImages}
             direction="left"
@@ -343,12 +325,12 @@ export default function GalleryPage() {
         </motion.div>
       )}
 
-      {!loading && matchedImages.length > filteredImages.length && (
+      {matchedImages.length > filteredImages.length && (
         <div className="flex justify-center mt-10 px-6">
           <button
             type="button"
             onClick={() => setVisibleCount((count) => count + 24)}
-            className="px-6 py-3 rounded-2xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-white text-xs font-bold uppercase tracking-widest transition-all"
+            className="px-6 py-3 rounded-2xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-white text-xs font-bold uppercase tracking-widest transition-all cursor-pointer"
           >
             Load more ({matchedImages.length - filteredImages.length} left)
           </button>
@@ -369,27 +351,55 @@ export default function GalleryPage() {
                 className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/96 backdrop-blur-2xl"
               >
                 {/* Top bar */}
-                <div className="absolute top-0 inset-x-0 p-5 md:p-8 flex justify-between items-start z-50">
-                  <div className="flex flex-col gap-1.5">
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute top-0 inset-x-0 p-5 md:p-8 flex justify-between items-start gap-4 z-50"
+                >
+                  <div className="flex flex-col gap-1.5 min-w-0">
                     <span className="text-[11px] text-primary font-bold uppercase tracking-[0.18em]">
                       {selectedMedia.category}
-                      {selectedMedia.album
-                        ? ` · ${selectedMedia.album}`
+                      {selectedMedia.albumTitle
+                        ? ` · ${selectedMedia.albumTitle}`
                         : ""}
                     </span>
-                    <h2 className="text-lg md:text-2xl font-black text-white uppercase tracking-tight">
+                    <h2 className="text-lg md:text-2xl font-black text-white uppercase tracking-tight line-clamp-2">
                       {selectedMedia.alt}
                     </h2>
-                    <span className="text-[11px] text-white/30 font-medium">
-                      {selectedIdx + 1} / {filteredImages.length}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="text-[11px] text-white/30 font-medium">
+                        {selectedIdx + 1} / {filteredImages.length}
+                      </span>
+                      {selectedMedia.albumSlug && (
+                        <Link
+                          href={`/gallery/${selectedMedia.albumSlug}`}
+                          onClick={() => setSelectedMedia(null)}
+                          className="text-[11px] font-bold uppercase tracking-wider text-primary hover:underline inline-flex items-center gap-1"
+                        >
+                          Open Album
+                          <ArrowUpRight className="w-3 h-3" />
+                        </Link>
+                      )}
+                      {selectedMedia.googleDriveUrl && (
+                        <a
+                          href={selectedMedia.googleDriveUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[11px] font-bold uppercase tracking-wider text-white/80 hover:text-white inline-flex items-center gap-1"
+                        >
+                          View Full Album on Google Drive
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      )}
+                    </div>
                   </div>
                   <button
+                    type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       setSelectedMedia(null);
                     }}
-                    className="p-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/60 hover:text-white transition-all border border-white/10 hover:border-white/20 cursor-pointer"
+                    aria-label="Close photo viewer"
+                    className="p-3 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-white/60 hover:text-white transition-all border border-white/10 hover:border-white/20 cursor-pointer shrink-0"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -399,19 +409,23 @@ export default function GalleryPage() {
                 {filteredImages.length > 1 && (
                   <>
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         navigateLightbox(-1);
                       }}
+                      aria-label="Previous photo"
                       className="absolute left-3 md:left-8 top-1/2 -translate-y-1/2 z-50 w-12 h-12 rounded-full bg-white/[0.06] hover:bg-white/[0.14] text-white/60 hover:text-white border border-white/10 hover:border-white/25 flex items-center justify-center transition-all cursor-pointer backdrop-blur-md"
                     >
                       <ChevronLeft className="w-6 h-6" />
                     </button>
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         navigateLightbox(1);
                       }}
+                      aria-label="Next photo"
                       className="absolute right-3 md:right-8 top-1/2 -translate-y-1/2 z-50 w-12 h-12 rounded-full bg-white/[0.06] hover:bg-white/[0.14] text-white/60 hover:text-white border border-white/10 hover:border-white/25 flex items-center justify-center transition-all cursor-pointer backdrop-blur-md"
                     >
                       <ChevronRight className="w-6 h-6" />
@@ -431,23 +445,13 @@ export default function GalleryPage() {
                   }}
                   className="relative w-[90vw] max-w-5xl flex items-center justify-center"
                 >
-                  {selectedMedia.type === "video" &&
-                  selectedMedia.videoUrl ? (
-                    <video
-                      src={selectedMedia.videoUrl}
-                      controls
-                      autoPlay
-                      onClick={(e) => e.stopPropagation()}
-                      className="w-full max-h-[80vh] rounded-2xl shadow-[0_32px_80px_rgba(0,0,0,0.8)] border border-white/10 object-contain bg-black"
-                    />
-                  ) : (
-                    <img
-                      src={selectedMedia.src}
-                      alt={selectedMedia.alt}
-                      onClick={(e) => e.stopPropagation()}
-                      className="w-full max-h-[80vh] rounded-2xl shadow-[0_32px_80px_rgba(0,0,0,0.8)] object-contain border border-white/10"
-                    />
-                  )}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={selectedMedia.src}
+                    alt={selectedMedia.alt}
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-h-[80vh] rounded-2xl shadow-[0_32px_80px_rgba(0,0,0,0.8)] object-contain border border-white/10"
+                  />
                 </motion.div>
 
                 {/* Thumbnail strip */}
@@ -457,6 +461,7 @@ export default function GalleryPage() {
                       {filteredImages.map((item, idx) => (
                         <button
                           key={item.id}
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedIdx(idx);
@@ -469,6 +474,7 @@ export default function GalleryPage() {
                               : "border-transparent opacity-40 hover:opacity-80 hover:border-white/20"
                           )}
                         >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={item.src}
                             alt={item.alt}

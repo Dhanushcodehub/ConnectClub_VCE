@@ -17,6 +17,7 @@ import {
   GalleryAlbum,
   GalleryPhoto,
 } from "@/lib/types/gallery";
+import { sanitizeGoogleDriveUrl } from "@/lib/security/galleryValidation";
 import { SafeGalleryImage } from "@/components/gallery/SafeGalleryImage";
 import { GalleryLightbox } from "@/components/gallery/GalleryLightbox";
 
@@ -134,15 +135,28 @@ export default function AlbumGalleryClient({
                 </p>
               )}
 
-              {album.eventId && (
-                <div>
-                  <Link
-                    href={`/events/${album.eventId}`}
-                    className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white/[0.05] hover:bg-primary/20 border border-white/10 hover:border-primary/40 text-xs font-bold uppercase tracking-wider text-white transition-all"
-                  >
-                    View Linked Event
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </Link>
+              {(album.eventId || sanitizeGoogleDriveUrl(album.googleDriveUrl)) && (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {album.eventId && (
+                    <Link
+                      href={`/events/${album.eventId}`}
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white/[0.05] hover:bg-primary/20 border border-white/10 hover:border-primary/40 text-xs font-bold uppercase tracking-wider text-white transition-all"
+                    >
+                      View Linked Event
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
+                  {sanitizeGoogleDriveUrl(album.googleDriveUrl) && (
+                    <a
+                      href={sanitizeGoogleDriveUrl(album.googleDriveUrl)!}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-primary/15 hover:bg-primary/25 border border-primary/40 text-xs font-bold uppercase tracking-wider text-white transition-all"
+                    >
+                      View Full Album on Google Drive
+                      <ExternalLink className="w-3.5 h-3.5 text-primary" />
+                    </a>
+                  )}
                 </div>
               )}
             </motion.div>

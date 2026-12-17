@@ -1,8 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
-import imageCompression from "browser-image-compression";
 import {
   Calendar,
   ImagePlus,
@@ -17,13 +16,12 @@ import {
   GALLERY_CATEGORIES,
   GalleryAlbum,
   slugifyAlbumTitle,
-  validateGalleryImageMeta,
 } from "@/lib/types/gallery";
 import {
   isValidGoogleDriveUrl,
   sanitizeGoogleDriveUrl,
 } from "@/lib/security/galleryValidation";
-import { SafeGalleryImage } from "@/components/gallery/SafeGalleryImage";
+import { AdminPhotoThumb } from "./AdminPhotoThumb";
 
 export interface EventOption {
   id: string;
@@ -49,7 +47,6 @@ export function AlbumFormModal({
   onSaved,
 }: AlbumFormModalProps) {
   const { user } = useAuth();
-  const coverInputRef = useRef<HTMLInputElement>(null);
 
   const [selectedEventId, setSelectedEventId] = useState<string>(
     editingAlbum?.eventId || ""
@@ -65,19 +62,20 @@ export function AlbumFormModal({
   );
   const [description, setDescription] = useState(editingAlbum?.description || "");
   const [coverImage, setCoverImage] = useState(editingAlbum?.coverImage || "");
-  const [coverStoragePath, setCoverStoragePath] = useState(
-    editingAlbum?.coverStoragePath || ""
-  );
   const [googleDriveUrl, setGoogleDriveUrl] = useState(
     editingAlbum?.googleDriveUrl || ""
   );
   const [published, setPublished] = useState(Boolean(editingAlbum?.published));
 
-  const [uploadingCover, setUploadingCover] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   if (!open || typeof document === "undefined") return null;
+
+  const extractDriveFileIdFromCover = (url: string): string | null => {
+    const match = url.match(/^\/api\/gallery\/drive-image\/([A-Za-z0-9_-]{8,})/);
+    return match?.[1] ?? null;
+  };
 
   const handleSelectEvent = (evId: string) => {
     setSelectedEventId(evId);
@@ -93,70 +91,13 @@ export function AlbumFormModal({
       if (ev.description) setDescription(ev.description);
       if (ev.banner && !coverImage) {
         setCoverImage(ev.banner);
-        setCoverStoragePath("");
       }
-    }
-  };
-
-  const handleCoverFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !user) return;
-    if (coverInputRef.current) coverInputRef.current.value = "";
-
-    const check = validateGalleryImageMeta(file);
-    if (!check.valid) {
-      setErrorMsg(check.error || "Invalid cover image.");
-      return;
-    }
-
-    setUploadingCover(true);
-    setErrorMsg(null);
-    try {
-      let prepared: File = file;
-      try {
-        prepared = await imageCompression(file, {
-          maxSizeMB: 1.5,
-          maxWidthOrHeight: 1920,
-          useWebWorker: false,
-        });
-      } catch {
-        // Keep original file if compression fails
-      }
-
-      const token = await user.getIdToken();
-      const formData = new FormData();
-      formData.append("file", prepared, file.name);
-      formData.append("kind", "cover");
-      if (editingAlbum?.id) {
-        formData.append("albumId", editingAlbum.id);
-      }
-
-      const res = await fetch("/api/admin/gallery/upload", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData,
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to upload cover image.");
-      }
-
-      setCoverImage(data.imageUrl);
-      setCoverStoragePath(data.storagePath);
-      toast.success("Cover image uploaded to Firebase Storage.");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Cover upload failed.";
-      setErrorMsg(msg);
-      toast.error(msg);
-    } finally {
-      setUploadingCover(false);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || saving || uploadingCover) return;
+    if (!user || saving) return;
 
     const cleanTitle = title.trim();
     const cleanSlug = (slug.trim() || slugifyAlbumTitle(cleanTitle)).toLowerCase();
@@ -188,7 +129,7 @@ export function AlbumFormModal({
         eventDate: eventDate.trim(),
         eventId: selectedEventId || null,
         coverImage: coverImage.trim(),
-        coverStoragePath: coverStoragePath.trim(),
+        coverStoragePath: "",
         googleDriveUrl: sanitizeGoogleDriveUrl(googleDriveUrl),
         published,
       };
@@ -240,7 +181,7 @@ export function AlbumFormModal({
               {editingAlbum ? "Edit Event Album" : "Create Event Album"}
             </h2>
             <p className="text-xs text-white/45 mt-0.5">
-              Organize event photography into dedicated public albums.
+              Organize Google Drive event photography into public or draft albums.
             </p>
           </div>
           <button
@@ -376,81 +317,6 @@ export function AlbumFormModal({
             />
           </div>
 
-          {/* Cover Image */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
-              Album Cover Image
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
-              <div className="sm:col-span-5 relative aspect-[16/10] rounded-xl overflow-hidden bg-[#14141B] border border-white/10">
-                {coverImage ? (
-                  <>
-                    <SafeGalleryImage
-                      src={coverImage}
-                      alt="Cover preview"
-                      sizes="300px"
-                      className="object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCoverImage("");
-                        setCoverStoragePath("");
-                      }}
-                      aria-label="Remove cover image"
-                      className="absolute top-2 right-2 p-1.5 rounded-lg bg-red-600/90 hover:bg-red-500 text-white shadow cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </>
-                ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center text-white/30 p-3 text-center">
-                    <ImagePlus className="w-6 h-6 mb-1.5" />
-                    <span className="text-[11px]">No cover set</span>
-                  </div>
-                )}
-              </div>
-
-              <div className="sm:col-span-7 space-y-2.5">
-                <input
-                  ref={coverInputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-                  onChange={handleCoverFile}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  disabled={uploadingCover}
-                  onClick={() => coverInputRef.current?.click()}
-                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-xs font-bold uppercase tracking-wider text-white flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
-                >
-                  {uploadingCover ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Uploading Cover...
-                    </>
-                  ) : (
-                    <>
-                      <ImagePlus className="w-4 h-4 text-primary" />
-                      Upload Cover to Storage
-                    </>
-                  )}
-                </button>
-                <input
-                  type="url"
-                  value={coverImage}
-                  onChange={(e) => {
-                    setCoverImage(e.target.value);
-                    setCoverStoragePath("");
-                  }}
-                  placeholder="Or paste cover image https:// URL..."
-                  className="w-full min-h-[42px] bg-[#14141B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-primary/60"
-                />
-              </div>
-            </div>
-          </div>
-
           {/* Optional Google Drive Folder URL */}
           <div>
             <div className="flex items-center justify-between gap-2 mb-2">
@@ -475,6 +341,58 @@ export function AlbumFormModal({
               placeholder="https://drive.google.com/drive/folders/..."
               className="w-full min-h-[44px] bg-[#14141B] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-primary/60"
             />
+            <p className="text-[11px] text-white/40 mt-1.5">
+              Used for Google Drive Import and shown as &ldquo;View Full Album on Google Drive&rdquo; when shared as &ldquo;Anyone with the link – Viewer&rdquo;.
+            </p>
+          </div>
+
+          {/* Cover Image */}
+          <div>
+            <label className="block text-xs font-bold uppercase tracking-wider text-white/60 mb-2">
+              Album Cover Image (Auto-set on import or optional URL)
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+              <div className="sm:col-span-5 relative aspect-[16/10] rounded-xl overflow-hidden bg-[#14141B] border border-white/10">
+                {coverImage ? (
+                  <>
+                    <AdminPhotoThumb
+                      src={coverImage}
+                      driveFileId={extractDriveFileIdFromCover(coverImage)}
+                      published={published}
+                      alt="Cover preview"
+                      sizes="300px"
+                      className="object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setCoverImage("")}
+                      aria-label="Remove cover image"
+                      className="absolute top-2 right-2 p-1.5 rounded-lg bg-red-600/90 hover:bg-red-500 text-white shadow cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </>
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center text-white/30 p-3 text-center">
+                    <ImagePlus className="w-6 h-6 mb-1.5" />
+                    <span className="text-[11px]">Auto-filled on Drive import</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="sm:col-span-7 space-y-2">
+                <input
+                  type="text"
+                  value={coverImage}
+                  onChange={(e) => setCoverImage(e.target.value)}
+                  placeholder="/api/gallery/drive-image/... or https://..."
+                  className="w-full min-h-[42px] bg-[#14141B] border border-white/10 rounded-xl px-3.5 py-2 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-primary/60"
+                />
+                <p className="text-[11px] text-white/40 leading-relaxed">
+                  Leave empty to automatically use the first imported Google Drive photo as your album cover, or pick any photo under Published Photos.
+                </p>
+              </div>
+            </div>
           </div>
 
           {/* Visibility Switch */}
@@ -507,7 +425,7 @@ export function AlbumFormModal({
             </button>
             <button
               type="submit"
-              disabled={saving || uploadingCover}
+              disabled={saving}
               className="min-h-[44px] px-6 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-sm font-bold text-white flex items-center justify-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
             >
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
