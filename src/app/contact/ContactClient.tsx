@@ -86,17 +86,14 @@ export default function ContactPage() {
         <div className="col-span-full lg:col-span-5 flex flex-col items-center lg:items-start text-center lg:text-left mb-12 lg:mb-0 lg:pr-8">
 
           {/* Header Section */}
-          <motion.div variants={fadeUp} className="mb-12 md:mb-16 flex flex-col items-center lg:items-start">
+          <motion.div variants={fadeUp} className="mb-10 md:mb-12 flex flex-col items-center lg:items-start">
             <div className="flex items-center justify-center lg:justify-start gap-3 mb-4">
               <span className="w-6 h-[2px] bg-primary rounded-full" />
-              <span className="text-[11px] text-primary font-bold uppercase tracking-[0.2em]">Connect With Us</span>
+              <span className="text-[11px] text-primary font-bold uppercase tracking-[0.2em]">Contact Support</span>
             </div>
             <h1 className="text-4xl md:text-5xl lg:text-[56px] font-black text-white uppercase tracking-tight mb-5 leading-[1.1]">
-              Get in Touch
+              Contact Us
             </h1>
-            <p className="text-[15px] md:text-[16px] text-white/50 max-w-xl leading-relaxed">
-              {"Whether you want to sponsor an event, collaborate on a project, or just say hi—we'd love to hear from you. Let's build the future together."}
-            </p>
           </motion.div>
 
           {/* Contact Info Section */}
