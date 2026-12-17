@@ -8,7 +8,6 @@ import {
   Download,
   FileCheck2,
   Loader2,
-  MessageCircle,
   RotateCcw,
   Search,
   Share2,
@@ -27,9 +26,6 @@ interface CertificateData {
 interface LookupResponse {
   certificate: CertificateData | null;
 }
-
-const CERTIFICATE_PAGE_URL = "https://connectclubvce.tech/certificates/battleground";
-const WHATSAPP_MESSAGE = `🎓 Connect Club Battlegrounds Certificate\n\nYou can view and download your certificate here:\n${CERTIFICATE_PAGE_URL}\n\nEnter your student roll number to find it.\n\nFor queries: https://connectclubvce.tech/contact`;
 
 export default function CertificateWorkspace() {
   const [rollNumber, setRollNumber] = useState("");
@@ -135,23 +131,6 @@ export default function CertificateWorkspace() {
               >
                 <MessageCircleQuestion className="h-3.5 w-3.5" /> Have a query? Contact us
               </Link>
-            </div>
-            <div className="mt-3 flex flex-col gap-3 rounded-xl border border-[#25D366]/20 bg-[#25D366]/[0.06] p-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-2.5">
-                <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#25D366]" />
-                <div>
-                  <p className="text-xs font-bold text-white/80">Share the certificate page on WhatsApp</p>
-                  <p className="mt-0.5 text-[11px] text-white/40">Help students find their certificate quickly.</p>
-                </div>
-              </div>
-              <a
-                href={`https://wa.me/?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-3 text-xs font-bold text-[#062b13] transition hover:bg-[#42e57c]"
-              >
-                <MessageCircle className="h-3.5 w-3.5" /> Share on WhatsApp
-              </a>
             </div>
           </form>
         </header>
