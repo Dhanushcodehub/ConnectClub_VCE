@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import Link from "next/link";
 import {
   Award,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
   RotateCcw,
   Search,
   Share2,
+  MessageCircleQuestion,
 } from "lucide-react";
 import ShareCertificateButton from "@/app/certificates/battleground/[id]/ShareCertificateButton";
 import CertificatePdfViewer from "@/components/certificates/CertificatePdfViewer";
@@ -122,6 +124,14 @@ export default function CertificateWorkspace() {
               </button>
             </div>
             {error && <p className="mt-2 px-1 text-xs text-red-300" role="alert">{error}</p>}
+            <div className="mt-3 flex justify-center sm:justify-end">
+              <Link
+                href="/contact"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/45 transition-colors hover:text-violet-300"
+              >
+                <MessageCircleQuestion className="h-3.5 w-3.5" /> Have a query? Contact us
+              </Link>
+            </div>
           </form>
         </header>
 
