@@ -3,16 +3,52 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 
-export function resolveAdminStorageBucket(): string {
-  const configured =
-    process.env.FIREBASE_STORAGE_BUCKET ||
-    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
-    "";
-  if (configured.trim()) {
-    return configured.trim().replace(/^gs:\/\//, "");
+export function normalizeBucketName(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^gs:\/\//i, "")
+    .replace(/^https?:\/\/storage\.googleapis\.com\//i, "")
+    .replace(/\/+$/, "");
+}
+
+export function getCandidateStorageBuckets(): string[] {
+  const candidates: string[] = [];
+  const envBuckets = [
+    process.env.FIREBASE_STORAGE_BUCKET,
+    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  ];
+
+  for (const b of envBuckets) {
+    if (typeof b === "string" && b.trim()) {
+      const clean = normalizeBucketName(b);
+      if (clean && !candidates.includes(clean)) {
+        candidates.push(clean);
+      }
+    }
   }
-  const projectId = process.env.FIREBASE_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "";
-  return projectId ? `${projectId}.firebasestorage.app` : "";
+
+  const projectId = (
+    process.env.FIREBASE_PROJECT_ID ||
+    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ||
+    ""
+  ).trim();
+
+  if (projectId) {
+    for (const fallback of [
+      `${projectId}.firebasestorage.app`,
+      `${projectId}.appspot.com`,
+    ]) {
+      if (!candidates.includes(fallback)) {
+        candidates.push(fallback);
+      }
+    }
+  }
+
+  return candidates;
+}
+
+export function resolveAdminStorageBucket(): string {
+  return getCandidateStorageBuckets()[0] || "";
 }
 
 export function getAdminApp() {

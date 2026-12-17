@@ -38,7 +38,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'title', 'slug', 'description', 'category', 'eventDate',
           'eventDateMs', 'eventId', 'coverImage', 'coverStoragePath',
-          'published', 'photoCount', 'createdAt', 'updatedAt'
+          'googleDriveUrl', 'published', 'photoCount', 'createdAt', 'updatedAt'
         ]) &&
         data.title is string &&
         data.title.size() >= 1 &&
@@ -61,6 +61,15 @@ service cloud.firestore {
           data.coverStoragePath is string &&
           data.coverStoragePath.size() <= 500
         )) &&
+        (!('googleDriveUrl' in data) || data.googleDriveUrl == null || (
+          data.googleDriveUrl is string &&
+          data.googleDriveUrl.size() <= 2048 &&
+          (
+            data.googleDriveUrl == '' ||
+            data.googleDriveUrl.matches('^https://drive\\.google\\.com/.*') ||
+            data.googleDriveUrl.matches('^https://docs\\.google\\.com/.*')
+          )
+        )) &&
         data.published is bool &&
         data.photoCount is int &&
         data.photoCount >= 0 &&
@@ -72,7 +81,7 @@ service cloud.firestore {
       return data.keys().hasAll(['albumId', 'imageUrl', 'storagePath', 'order', 'published']) &&
         data.keys().hasOnly([
           'albumId', 'imageUrl', 'storagePath', 'caption', 'order',
-          'published', 'sizeBytes', 'contentType', 'createdAt', 'updatedAt'
+          'published', 'sizeBytes', 'contentType', 'driveFileId', 'createdAt', 'updatedAt'
         ]) &&
         data.albumId is string &&
         data.albumId.size() >= 1 &&
@@ -90,6 +99,7 @@ service cloud.firestore {
         data.published is bool &&
         (!('sizeBytes' in data) || data.sizeBytes == null || (data.sizeBytes is int && data.sizeBytes >= 0)) &&
         (!('contentType' in data) || data.contentType == null || (data.contentType is string && data.contentType.size() <= 100)) &&
+        (!('driveFileId' in data) || data.driveFileId == null || (data.driveFileId is string && data.driveFileId.size() <= 200)) &&
         (!('createdAt' in data) || data.createdAt is timestamp) &&
         (!('updatedAt' in data) || data.updatedAt is timestamp);
     }

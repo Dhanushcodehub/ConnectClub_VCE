@@ -419,13 +419,19 @@ export function AdminAlbumWorkspace({
       {/* Batch Photo Uploader */}
       <AdminPhotoUploader
         albumId={album.id}
-        onPhotosAdded={(newPhotos) => {
-          const updated = [...photos, ...newPhotos];
-          setPhotos(updated);
-          onAlbumUpdated({
-            ...album,
-            photoCount: updated.length,
-            coverImage: album.coverImage || newPhotos[0]?.imageUrl || "",
+        onPhotosAdded={(newPhotos, updatedPhotoCount) => {
+          setPhotos((prev) => {
+            const seen = new Set(prev.map((p) => p.id));
+            const next = [...prev, ...newPhotos.filter((p) => !seen.has(p.id))];
+            onAlbumUpdated({
+              ...album,
+              photoCount:
+                typeof updatedPhotoCount === "number"
+                  ? updatedPhotoCount
+                  : next.length,
+              coverImage: album.coverImage || newPhotos[0]?.imageUrl || "",
+            });
+            return next;
           });
         }}
       />

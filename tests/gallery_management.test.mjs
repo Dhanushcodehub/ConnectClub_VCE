@@ -148,7 +148,8 @@ test("Photo and album deletion endpoints clean up Firebase Storage objects and k
     "Album DELETE route must remove all photo and cover Firebase Storage objects"
   );
   assert.ok(
-    createPhotoRoute.includes("photoCount: currentCount + uniqueItems.length"),
+    createPhotoRoute.includes("updatedPhotoCount = currentCount + uniqueItems.length") &&
+      createPhotoRoute.includes("photoCount: updatedPhotoCount"),
     "Photo POST route must accurately update album photoCount"
   );
 });
@@ -276,4 +277,43 @@ test("Google Drive URL validator accepts valid sharing links and rejects malicio
   assert.equal(isValidDrive("javascript:alert(1)"), false);
   assert.equal(isValidDrive("http://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp"), false);
 });
+
+test("Storage bucket resolution supports both .firebasestorage.app and .appspot.com and uploader waits for Firestore commit", () => {
+  const adminTs = readProjectFile("src/lib/firebase/admin.ts");
+  const storageTs = readProjectFile("src/lib/firebase/galleryStorage.ts");
+  const uploaderTsx = readProjectFile("src/components/admin/gallery/AdminPhotoUploader.tsx");
+  const photosApi = readProjectFile("src/app/api/admin/gallery/photos/route.ts");
+
+  assert.ok(adminTs.includes("getCandidateStorageBuckets"));
+  assert.ok(adminTs.includes(".firebasestorage.app") && adminTs.includes(".appspot.com"));
+  assert.ok(storageTs.includes("isBucketNotFoundError") && storageTs.includes("formatStorageError"));
+  assert.ok(uploaderTsx.includes('status: "saving"') && uploaderTsx.includes("Retry Failed"));
+  assert.ok(photosApi.includes("photoCount: updatedPhotoCount"));
+});
+
+test("Google Drive import APIs enforce admin auth, keep GOOGLE_DRIVE_API_KEY server-only, paginate folders, and transfer files into Firebase Storage", () => {
+  const driveRoutes = [
+    "src/app/api/admin/gallery/drive/list/route.ts",
+    "src/app/api/admin/gallery/drive/import/route.ts",
+    "src/app/api/admin/gallery/drive/preview/route.ts",
+  ];
+  for (const r of driveRoutes) {
+    const src = readProjectFile(r);
+    assert.ok(src.includes("requireAdminRequest("), `${r} must require admin auth`);
+    assert.ok(!src.includes("requireStaffRequest"), `${r} must not allow staff/members`);
+  }
+
+  const driveHelper = readProjectFile("src/lib/google/driveGallery.ts");
+  const drivePanel = readProjectFile("src/components/admin/gallery/GoogleDriveImportPanel.tsx");
+  const adminGallery = readProjectFile("src/app/admin/gallery/page.tsx");
+  const importRoute = readProjectFile("src/app/api/admin/gallery/drive/import/route.ts");
+
+  assert.ok(driveHelper.includes("GOOGLE_DRIVE_API_KEY"));
+  assert.ok(driveHelper.includes("nextPageToken") && driveHelper.includes("pageToken"));
+  assert.ok(!drivePanel.includes("GOOGLE_DRIVE_API_KEY"), "Client must never reference Drive API key");
+  assert.ok(!adminGallery.includes("GOOGLE_DRIVE_API_KEY"), "Admin UI must never reference Drive API key");
+  assert.ok(importRoute.includes("uploadGalleryBufferToStorage") && importRoute.includes("deleteGalleryFileFromStorage"));
+  assert.ok(adminGallery.includes("Albums") && adminGallery.includes("Upload Photos") && adminGallery.includes("Google Drive Import"));
+});
+
 

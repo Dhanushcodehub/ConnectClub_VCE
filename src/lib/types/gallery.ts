@@ -29,6 +29,7 @@ export interface GalleryAlbum {
   eventId?: string | null;
   coverImage: string;
   coverStoragePath?: string;
+  googleDriveUrl?: string | null;
   published: boolean;
   photoCount: number;
   createdAt: string;
@@ -43,6 +44,7 @@ export interface GalleryPhoto {
   caption: string;
   order: number;
   published: boolean;
+  driveFileId?: string | null;
   sizeBytes?: number;
   contentType?: string;
   createdAt: string;

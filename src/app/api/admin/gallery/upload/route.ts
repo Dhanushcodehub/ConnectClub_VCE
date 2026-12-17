@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdminRequest, authErrorResponse } from "@/lib/firebase/requestAuth";
 import { checkRateLimit, getClientIp, rateLimitExceededResponse } from "@/lib/security/rateLimit";
 import { validateUploadBuffer } from "@/lib/security/galleryValidation";
-import { uploadGalleryBufferToStorage } from "@/lib/firebase/galleryStorage";
+import { uploadGalleryBufferToStorage, formatStorageError } from "@/lib/firebase/galleryStorage";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { GALLERY_ALBUMS_COLLECTION } from "@/lib/firebase/gallery";
 
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   const rl = await checkRateLimit({
     namespace: "gallery:admin-upload",
     identifier: `${caller.uid}:${getClientIp(request)}`,
-    limit: 60,
+    limit: 500,
     windowMs: 10 * 60 * 1000,
   });
   if (!rl.allowed) {
@@ -79,12 +79,11 @@ export async function POST(request: Request) {
     });
   } catch (error) {
     console.error("[Admin Gallery Upload API] Upload failed:", error);
+    const formatted = formatStorageError(error);
     return NextResponse.json(
       {
-        error:
-          error instanceof Error && error.message.includes("bucket")
-            ? error.message
-            : "Failed to upload image to Firebase Storage.",
+        error: formatted.message,
+        code: formatted.code,
       },
       { status: 500 }
     );

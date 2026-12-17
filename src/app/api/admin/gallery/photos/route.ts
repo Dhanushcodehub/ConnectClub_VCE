@@ -19,6 +19,7 @@ interface IncomingPhotoItem {
   imageUrl?: unknown;
   storagePath?: unknown;
   caption?: unknown;
+  driveFileId?: unknown;
   sizeBytes?: unknown;
   contentType?: unknown;
 }
@@ -46,9 +47,9 @@ export async function POST(req: NextRequest) {
       ? body.photos
       : [body];
 
-    if (rawList.length === 0 || rawList.length > 50) {
+    if (rawList.length === 0 || rawList.length > 200) {
       return NextResponse.json(
-        { error: "Provide between 1 and 50 photos per batch." },
+        { error: "Provide between 1 and 200 photos per batch." },
         { status: 400 }
       );
     }
@@ -58,13 +59,17 @@ export async function POST(req: NextRequest) {
       const storagePath = sanitizeStoragePath(item.storagePath);
       const caption =
         typeof item.caption === "string" ? item.caption.trim().slice(0, 500) : "";
+      const driveFileId =
+        typeof item.driveFileId === "string" && item.driveFileId.trim()
+          ? item.driveFileId.trim().slice(0, 200)
+          : null;
       const sizeBytes =
         typeof item.sizeBytes === "number" && item.sizeBytes > 0
           ? Math.round(item.sizeBytes)
           : undefined;
       const contentType =
         typeof item.contentType === "string" ? item.contentType.trim() : undefined;
-      return { imageUrl, storagePath, caption, sizeBytes, contentType };
+      return { imageUrl, storagePath, caption, driveFileId, sizeBytes, contentType };
     });
 
     if (sanitizedItems.some((item) => !item.imageUrl || !item.storagePath)) {
@@ -77,7 +82,7 @@ export async function POST(req: NextRequest) {
     const db = getAdminDb();
     const albumRef = db.collection(GALLERY_ALBUMS_COLLECTION).doc(albumId);
 
-    // Check existing storagePaths in this album to prevent duplicates
+    // Check existing storagePaths and driveFileIds in this album to prevent duplicates
     const existingPhotosSnap = await db
       .collection(GALLERY_PHOTOS_COLLECTION)
       .where("albumId", "==", albumId)
@@ -85,6 +90,11 @@ export async function POST(req: NextRequest) {
 
     const existingStoragePaths = new Set(
       existingPhotosSnap.docs.map((d) => String(d.data()?.storagePath || ""))
+    );
+    const existingDriveIds = new Set(
+      existingPhotosSnap.docs
+        .map((d) => String(d.data()?.driveFileId || ""))
+        .filter(Boolean)
     );
     const maxOrder = existingPhotosSnap.docs.reduce((max, d) => {
       const ord = typeof d.data()?.order === "number" ? d.data().order : 0;
@@ -94,6 +104,7 @@ export async function POST(req: NextRequest) {
     const uniqueItems = sanitizedItems.filter(
       (item, idx, arr) =>
         !existingStoragePaths.has(item.storagePath) &&
+        (!item.driveFileId || !existingDriveIds.has(item.driveFileId)) &&
         arr.findIndex((other) => other.storagePath === item.storagePath) === idx
     );
 
@@ -107,6 +118,7 @@ export async function POST(req: NextRequest) {
     const createdRefs: FirebaseFirestore.DocumentReference[] = [];
     let albumSlug = albumId;
     let linkedEventId = "";
+    let updatedPhotoCount = existingPhotosSnap.size + uniqueItems.length;
 
     await db.runTransaction(async (tx) => {
       const albumSnap = await tx.get(albumRef);
@@ -118,6 +130,7 @@ export async function POST(req: NextRequest) {
       linkedEventId = typeof albumData.eventId === "string" ? albumData.eventId.trim() : "";
       const isPublished = Boolean(albumData.published);
       const currentCount = existingPhotosSnap.size;
+      updatedPhotoCount = currentCount + uniqueItems.length;
       const hasCover = typeof albumData.coverImage === "string" && albumData.coverImage.trim().length > 0;
 
       uniqueItems.forEach((item, idx) => {
@@ -130,6 +143,7 @@ export async function POST(req: NextRequest) {
           caption: item.caption,
           order: maxOrder + 1 + idx,
           published: isPublished,
+          ...(item.driveFileId ? { driveFileId: item.driveFileId } : {}),
           ...(item.sizeBytes !== undefined ? { sizeBytes: item.sizeBytes } : {}),
           ...(item.contentType !== undefined ? { contentType: item.contentType } : {}),
           createdAt: FieldValue.serverTimestamp(),
@@ -138,7 +152,7 @@ export async function POST(req: NextRequest) {
       });
 
       const albumUpdate: Record<string, unknown> = {
-        photoCount: currentCount + uniqueItems.length,
+        photoCount: updatedPhotoCount,
         updatedAt: FieldValue.serverTimestamp(),
       };
       if (!hasCover && uniqueItems[0]?.imageUrl) {
@@ -170,6 +184,7 @@ export async function POST(req: NextRequest) {
       {
         success: true,
         addedCount: photos.length,
+        photoCount: updatedPhotoCount,
         photos,
       },
       { status: 201 }

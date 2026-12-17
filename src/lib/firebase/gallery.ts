@@ -53,6 +53,10 @@ export function normalizeAlbumDoc(id: string, data: Record<string, unknown>): Ga
     coverImage: coverRaw ? getSafeMediaUrl(coverRaw, "") : "",
     coverStoragePath:
       typeof data.coverStoragePath === "string" ? data.coverStoragePath : undefined,
+    googleDriveUrl:
+      typeof data.googleDriveUrl === "string" && data.googleDriveUrl.trim()
+        ? data.googleDriveUrl.trim()
+        : null,
     published: Boolean(data.published),
     photoCount: typeof data.photoCount === "number" && data.photoCount >= 0 ? data.photoCount : 0,
     createdAt: toIsoString(data.createdAt),
@@ -70,6 +74,10 @@ export function normalizePhotoDoc(id: string, data: Record<string, unknown>): Ga
     caption: typeof data.caption === "string" ? data.caption : "",
     order: typeof data.order === "number" ? data.order : 0,
     published: Boolean(data.published),
+    driveFileId:
+      typeof data.driveFileId === "string" && data.driveFileId.trim()
+        ? data.driveFileId.trim()
+        : null,
     sizeBytes: typeof data.sizeBytes === "number" ? data.sizeBytes : undefined,
     contentType: typeof data.contentType === "string" ? data.contentType : undefined,
     createdAt: toIsoString(data.createdAt),

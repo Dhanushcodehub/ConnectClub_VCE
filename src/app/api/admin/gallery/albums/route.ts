@@ -134,6 +134,7 @@ export async function POST(req: NextRequest) {
       eventId: data.eventId,
       coverImage: data.coverImage,
       coverStoragePath: data.coverStoragePath || "",
+      googleDriveUrl: data.googleDriveUrl ?? null,
       published: data.published,
       photoCount: 0,
       createdAt: FieldValue.serverTimestamp(),

@@ -119,6 +119,9 @@ export async function PATCH(
     if (body.coverStoragePath !== undefined) {
       updatePayload.coverStoragePath = parsed.data.coverStoragePath;
     }
+    if (body.googleDriveUrl !== undefined) {
+      updatePayload.googleDriveUrl = parsed.data.googleDriveUrl ?? null;
+    }
 
     let newSlug = oldSlug;
     if (body.slug !== undefined && parsed.data.slug !== oldSlug) {

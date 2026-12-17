@@ -5,15 +5,18 @@ import Link from "next/link";
 import {
   Archive,
   Calendar,
+  DownloadCloud,
   Edit3,
   ExternalLink,
   Eye,
   EyeOff,
+  FolderOpen,
   FolderPlus,
   Images,
   Loader2,
   Search,
   Trash2,
+  UploadCloud,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -26,6 +29,10 @@ import {
 import { SafeGalleryImage } from "@/components/gallery/SafeGalleryImage";
 import { AlbumFormModal, EventOption } from "@/components/admin/gallery/AlbumFormModal";
 import { AdminAlbumWorkspace } from "@/components/admin/gallery/AdminAlbumWorkspace";
+import { AdminPhotoUploader } from "@/components/admin/gallery/AdminPhotoUploader";
+import { GoogleDriveImportPanel } from "@/components/admin/gallery/GoogleDriveImportPanel";
+
+type GalleryAdminTab = "albums" | "upload" | "drive-import";
 
 interface LegacyMediaItem {
   id: string;
@@ -37,6 +44,7 @@ interface LegacyMediaItem {
 
 export default function AdminGalleryPage() {
   const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<GalleryAdminTab>("albums");
   const [albums, setAlbums] = useState<GalleryAlbum[]>([]);
   const [events, setEvents] = useState<EventOption[]>([]);
   const [legacyCount, setLegacyCount] = useState(0);
@@ -48,7 +56,10 @@ export default function AdminGalleryPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | "published" | "draft">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
 
-  const [activeAlbumId, setActiveAlbumId] = useState<string | null>(null);
+  // Selected album used across Upload Photos, Drive Import, and Album Workspace
+  const [selectedAlbumId, setSelectedAlbumId] = useState<string>("");
+  const [managingAlbumId, setManagingAlbumId] = useState<string | null>(null);
+
   const [modalOpen, setModalOpen] = useState(false);
   const [editingAlbum, setEditingAlbum] = useState<GalleryAlbum | null>(null);
   const [togglingAlbumId, setTogglingAlbumId] = useState<string | null>(null);
@@ -72,9 +83,13 @@ export default function AdminGalleryPage() {
       })
       .then((data) => {
         if (!active) return;
-        setAlbums(data.albums || []);
+        const loadedAlbums: GalleryAlbum[] = data.albums || [];
+        setAlbums(loadedAlbums);
         setEvents(data.events || []);
         setLegacyCount(data.legacyMediaCount || 0);
+        if (loadedAlbums.length > 0) {
+          setSelectedAlbumId((prev) => prev || loadedAlbums[0].id);
+        }
       })
       .catch((err) => {
         if (active) {
@@ -127,7 +142,9 @@ export default function AdminGalleryPage() {
       if (!res.ok) throw new Error(data.error || "Failed to update visibility.");
       setAlbums((prev) => prev.map((a) => (a.id === album.id ? data.album : a)));
       toast.success(
-        data.album.published ? `"${album.title}" is now Public.` : `"${album.title}" is now Hidden (Draft).`
+        data.album.published
+          ? `"${album.title}" is now Public.`
+          : `"${album.title}" is now Hidden (Draft).`
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Visibility update failed.");
@@ -148,9 +165,13 @@ export default function AdminGalleryPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to delete album.");
 
-      setAlbums((prev) => prev.filter((a) => a.id !== deleteTargetAlbum.id));
-      if (activeAlbumId === deleteTargetAlbum.id) {
-        setActiveAlbumId(null);
+      const remaining = albums.filter((a) => a.id !== deleteTargetAlbum.id);
+      setAlbums(remaining);
+      if (managingAlbumId === deleteTargetAlbum.id) {
+        setManagingAlbumId(null);
+      }
+      if (selectedAlbumId === deleteTargetAlbum.id) {
+        setSelectedAlbumId(remaining[0]?.id || "");
       }
       toast.success(`Deleted "${deleteTargetAlbum.title}" and its Storage photos.`);
       setDeleteTargetAlbum(null);
@@ -161,9 +182,14 @@ export default function AdminGalleryPage() {
     }
   };
 
-  const activeAlbum = useMemo(
-    () => albums.find((a) => a.id === activeAlbumId) || null,
-    [albums, activeAlbumId]
+  const managingAlbum = useMemo(
+    () => albums.find((a) => a.id === managingAlbumId) || null,
+    [albums, managingAlbumId]
+  );
+
+  const selectedAlbum = useMemo(
+    () => albums.find((a) => a.id === selectedAlbumId) || albums[0] || null,
+    [albums, selectedAlbumId]
   );
 
   const filteredAlbums = useMemo(() => {
@@ -196,49 +222,265 @@ export default function AdminGalleryPage() {
     };
   }, [albums]);
 
+  const renderAlbumSelectorCard = (subtitle: string) => (
+    <div className="rounded-3xl bg-[#0C0C12] border border-white/[0.08] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="space-y-1 flex-1 min-w-0">
+        <label
+          htmlFor="target-album-select"
+          className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1.5"
+        >
+          <FolderOpen className="w-3.5 h-3.5" />
+          Step 1 — Choose Target Event Album
+        </label>
+        <p className="text-xs text-white/50">{subtitle}</p>
+      </div>
+
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 md:w-[440px]">
+        <select
+          id="target-album-select"
+          value={selectedAlbum?.id || ""}
+          onChange={(e) => setSelectedAlbumId(e.target.value)}
+          disabled={albums.length === 0}
+          className="flex-1 min-h-[44px] bg-[#14141B] border border-white/10 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-primary/60"
+        >
+          {albums.length === 0 ? (
+            <option value="">No albums created yet</option>
+          ) : (
+            albums.map((alb) => (
+              <option key={alb.id} value={alb.id}>
+                {alb.title} ({alb.photoCount} photos ·{" "}
+                {alb.published ? "Public" : "Draft"})
+              </option>
+            ))
+          )}
+        </select>
+
+        <button
+          type="button"
+          onClick={() => {
+            setEditingAlbum(null);
+            setModalOpen(true);
+          }}
+          className="min-h-[44px] px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/15 text-xs font-bold uppercase tracking-wider text-white inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+        >
+          <FolderPlus className="w-4 h-4 text-primary" />
+          New Album
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="pb-16 min-h-full">
-      {/* Header */}
-      <header className="px-4 sm:px-8 py-5 border-b border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-4 sticky top-0 bg-[#0A0B14]/90 backdrop-blur-xl z-20">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-            Gallery Management
-          </h1>
-          <p className="text-xs text-white/45 mt-0.5">
-            Admin-only workspace for event albums, captions, ordering &amp; Firebase Storage assets.
-          </p>
-        </div>
+      {/* Header + Primary 3-Section Navigation */}
+      <header className="px-4 sm:px-8 pt-5 pb-0 border-b border-white/[0.06] sticky top-0 bg-[#0A0B14]/95 backdrop-blur-xl z-20">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+              Gallery Management
+            </h1>
+            <p className="text-xs text-white/45 mt-0.5">
+              Organize event albums, batch upload images to Firebase Storage, or import directly from Google Drive.
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {legacyCount > 0 && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {legacyCount > 0 && (
+              <button
+                type="button"
+                onClick={handleLoadLegacy}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-xs font-semibold text-white/80 flex items-center gap-2 cursor-pointer"
+              >
+                <Archive className="w-4 h-4 text-white/60" />
+                Legacy Media ({legacyCount})
+              </button>
+            )}
             <button
               type="button"
-              onClick={handleLoadLegacy}
-              className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white/[0.05] hover:bg-white/10 border border-white/10 text-xs font-semibold text-white/80 flex items-center gap-2 cursor-pointer"
+              onClick={() => {
+                setEditingAlbum(null);
+                setModalOpen(true);
+              }}
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2 shadow-[0_0_20px_rgba(147,51,234,0.35)] transition-all cursor-pointer"
             >
-              <Archive className="w-4 h-4 text-white/60" />
-              Legacy Media ({legacyCount})
+              <FolderPlus className="w-4 h-4" />
+              New Album
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              setEditingAlbum(null);
-              setModalOpen(true);
-            }}
-            className="min-h-[42px] px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2 shadow-[0_0_20px_rgba(147,51,234,0.35)] transition-all cursor-pointer"
-          >
-            <FolderPlus className="w-4 h-4" />
-            New Event Album
-          </button>
+          </div>
         </div>
+
+        {/* 3 Clear Beginner-Friendly Sections */}
+        <nav
+          aria-label="Gallery Management Sections"
+          className="flex items-center gap-2 overflow-x-auto pb-3 scrollbar-hide"
+        >
+          {(
+            [
+              { id: "albums", label: "Albums", icon: Images },
+              { id: "upload", label: "Upload Photos", icon: UploadCloud },
+              { id: "drive-import", label: "Google Drive Import", icon: DownloadCloud },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  if (tab.id !== "albums") {
+                    setManagingAlbumId(null);
+                  }
+                }}
+                className={cn(
+                  "min-h-[42px] px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border inline-flex items-center gap-2 whitespace-nowrap transition-all cursor-pointer",
+                  active
+                    ? "bg-primary text-white border-primary shadow-[0_0_16px_rgba(147,51,234,0.35)]"
+                    : "bg-white/[0.03] text-white/60 hover:text-white hover:bg-white/[0.07] border-white/10"
+                )}
+              >
+                <Icon className="w-4 h-4" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
       <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-6">
-        {activeAlbum ? (
+        {loading ? (
+          <div className="flex flex-col items-center justify-center py-28 text-white/40">
+            <Loader2 className="w-8 h-8 animate-spin text-primary mb-3" />
+            <p className="text-sm">Loading gallery albums...</p>
+          </div>
+        ) : activeTab === "upload" ? (
+          <>
+            {renderAlbumSelectorCard(
+              "Choose which event album these photos should be added to."
+            )}
+
+            {selectedAlbum ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                  <div className="text-xs text-white/60">
+                    Uploading to{" "}
+                    <strong className="text-white">{selectedAlbum.title}</strong> ·{" "}
+                    <span className="text-primary font-semibold">
+                      {selectedAlbum.photoCount}{" "}
+                      {selectedAlbum.photoCount === 1 ? "photo" : "photos"}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab("albums");
+                      setManagingAlbumId(selectedAlbum.id);
+                    }}
+                    className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                  >
+                    Manage / Reorder Existing Photos →
+                  </button>
+                </div>
+
+                <AdminPhotoUploader
+                  key={selectedAlbum.id}
+                  albumId={selectedAlbum.id}
+                  onPhotosAdded={(newPhotos, updatedPhotoCount) => {
+                    setAlbums((prev) =>
+                      prev.map((a) =>
+                        a.id === selectedAlbum.id
+                          ? {
+                              ...a,
+                              photoCount:
+                                typeof updatedPhotoCount === "number"
+                                  ? updatedPhotoCount
+                                  : a.photoCount + newPhotos.length,
+                              coverImage: a.coverImage || newPhotos[0]?.imageUrl || "",
+                            }
+                          : a
+                      )
+                    );
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="rounded-3xl bg-[#0C0C12] border border-dashed border-white/10 p-12 text-center space-y-4">
+                <Images className="w-12 h-12 text-white/20 mx-auto" />
+                <p className="text-sm text-white/60">
+                  Create an event album first before uploading photos.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingAlbum(null);
+                    setModalOpen(true);
+                  }}
+                  className="min-h-[42px] px-5 py-2 rounded-xl bg-primary text-xs font-bold uppercase tracking-wider text-white inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <FolderPlus className="w-4 h-4" />
+                  Create Event Album
+                </button>
+              </div>
+            )}
+          </>
+        ) : activeTab === "drive-import" ? (
+          <>
+            {renderAlbumSelectorCard(
+              "Choose the event album where imported Google Drive photos should be saved."
+            )}
+
+            {selectedAlbum ? (
+              <GoogleDriveImportPanel
+                key={selectedAlbum.id}
+                album={selectedAlbum}
+                onPhotosImported={(importedPhotos, updatedPhotoCount) => {
+                  setAlbums((prev) =>
+                    prev.map((a) =>
+                      a.id === selectedAlbum.id
+                        ? {
+                            ...a,
+                            photoCount:
+                              typeof updatedPhotoCount === "number"
+                                ? updatedPhotoCount
+                                : a.photoCount + importedPhotos.length,
+                            coverImage:
+                              a.coverImage || importedPhotos[0]?.imageUrl || "",
+                          }
+                        : a
+                    )
+                  );
+                }}
+                onAlbumUpdated={(updated) => {
+                  setAlbums((prev) =>
+                    prev.map((a) => (a.id === updated.id ? updated : a))
+                  );
+                }}
+              />
+            ) : (
+              <div className="rounded-3xl bg-[#0C0C12] border border-dashed border-white/10 p-12 text-center space-y-4">
+                <DownloadCloud className="w-12 h-12 text-white/20 mx-auto" />
+                <p className="text-sm text-white/60">
+                  Create an event album first to import photos from Google Drive.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingAlbum(null);
+                    setModalOpen(true);
+                  }}
+                  className="min-h-[42px] px-5 py-2 rounded-xl bg-primary text-xs font-bold uppercase tracking-wider text-white inline-flex items-center gap-2 cursor-pointer"
+                >
+                  <FolderPlus className="w-4 h-4" />
+                  Create Event Album
+                </button>
+              </div>
+            )}
+          </>
+        ) : managingAlbum ? (
           <AdminAlbumWorkspace
-            album={activeAlbum}
-            onBack={() => setActiveAlbumId(null)}
+            album={managingAlbum}
+            onBack={() => setManagingAlbumId(null)}
             onEditAlbum={(alb) => {
               setEditingAlbum(alb);
               setModalOpen(true);
@@ -361,13 +603,8 @@ export default function AdminGalleryPage() {
               </div>
             )}
 
-            {/* Albums List */}
-            {loading ? (
-              <div className="flex flex-col items-center justify-center py-28 text-white/40">
-                <Loader2 className="w-8 h-8 animate-spin text-primary mb-3" />
-                <p className="text-sm">Loading gallery albums...</p>
-              </div>
-            ) : filteredAlbums.length === 0 ? (
+            {/* Albums Grid */}
+            {filteredAlbums.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-20 px-6 text-center rounded-3xl border border-dashed border-white/10 bg-[#0C0C12]">
                 <Images className="w-12 h-12 text-white/20 mb-3" />
                 <h2 className="text-base sm:text-lg font-bold text-white mb-1">
@@ -376,7 +613,7 @@ export default function AdminGalleryPage() {
                     : "No albums match your filter"}
                 </h2>
                 <p className="text-xs sm:text-sm text-white/45 max-w-md mb-5">
-                  Create your first event album to start uploading and organizing event photos.
+                  Create your first event album to start uploading or importing event photos.
                 </p>
                 {albums.length === 0 && (
                   <button
@@ -400,7 +637,7 @@ export default function AdminGalleryPage() {
                     className="rounded-2xl bg-[#0C0C12] border border-white/[0.08] hover:border-white/20 overflow-hidden flex flex-col transition-all"
                   >
                     <div
-                      onClick={() => setActiveAlbumId(album.id)}
+                      onClick={() => setManagingAlbumId(album.id)}
                       className="relative aspect-[16/10] bg-[#14141B] cursor-pointer group overflow-hidden"
                     >
                       <SafeGalleryImage
@@ -443,14 +680,40 @@ export default function AdminGalleryPage() {
                       <p className="text-xs font-mono text-white/35 mb-2.5 truncate">
                         /gallery/{album.slug}
                       </p>
-                      <p className="text-xs text-white/55 line-clamp-2 mb-5 flex-1">
+                      <p className="text-xs text-white/55 line-clamp-2 mb-4 flex-1">
                         {album.description || "No description provided."}
                       </p>
 
-                      <div className="pt-3.5 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+                      {/* Direct Workflow Shortcuts */}
+                      <div className="grid grid-cols-2 gap-2 mb-3">
                         <button
                           type="button"
-                          onClick={() => setActiveAlbumId(album.id)}
+                          onClick={() => {
+                            setSelectedAlbumId(album.id);
+                            setActiveTab("upload");
+                          }}
+                          className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[11px] font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <UploadCloud className="w-3.5 h-3.5 text-primary" />
+                          Upload Photos
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedAlbumId(album.id);
+                            setActiveTab("drive-import");
+                          }}
+                          className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/10 border border-white/10 text-[11px] font-bold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <DownloadCloud className="w-3.5 h-3.5 text-emerald-400" />
+                          Drive Import
+                        </button>
+                      </div>
+
+                      <div className="pt-3 border-t border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setManagingAlbumId(album.id)}
                           className="min-h-[38px] px-3.5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-xs font-bold uppercase tracking-wider text-white transition-colors cursor-pointer"
                         >
                           Manage Photos
@@ -535,8 +798,9 @@ export default function AdminGalleryPage() {
               }
               return [saved, ...prev];
             });
-            if (!editingAlbum) {
-              setActiveAlbumId(saved.id);
+            setSelectedAlbumId(saved.id);
+            if (!editingAlbum && activeTab === "albums") {
+              setManagingAlbumId(saved.id);
             }
           }}
         />
@@ -552,9 +816,7 @@ export default function AdminGalleryPage() {
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-3xl bg-[#0C0C12] border border-white/10 p-6 space-y-4 shadow-2xl"
           >
-            <h3 className="text-lg font-bold text-white">
-              Delete Event Album?
-            </h3>
+            <h3 className="text-lg font-bold text-white">Delete Event Album?</h3>
             <p className="text-sm text-white/60 leading-relaxed">
               Are you sure you want to delete{" "}
               <span className="font-semibold text-white">

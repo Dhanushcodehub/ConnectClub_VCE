@@ -6,6 +6,7 @@ import imageCompression from "browser-image-compression";
 import {
   Calendar,
   ImagePlus,
+  Link2,
   Loader2,
   Trash2,
   X,
@@ -18,6 +19,10 @@ import {
   slugifyAlbumTitle,
   validateGalleryImageMeta,
 } from "@/lib/types/gallery";
+import {
+  isValidGoogleDriveUrl,
+  sanitizeGoogleDriveUrl,
+} from "@/lib/security/galleryValidation";
 import { SafeGalleryImage } from "@/components/gallery/SafeGalleryImage";
 
 export interface EventOption {
@@ -62,6 +67,9 @@ export function AlbumFormModal({
   const [coverImage, setCoverImage] = useState(editingAlbum?.coverImage || "");
   const [coverStoragePath, setCoverStoragePath] = useState(
     editingAlbum?.coverStoragePath || ""
+  );
+  const [googleDriveUrl, setGoogleDriveUrl] = useState(
+    editingAlbum?.googleDriveUrl || ""
   );
   const [published, setPublished] = useState(Boolean(editingAlbum?.published));
 
@@ -160,6 +168,12 @@ export function AlbumFormModal({
       setErrorMsg("Slug must contain only lowercase letters, numbers, and hyphens.");
       return;
     }
+    if (!isValidGoogleDriveUrl(googleDriveUrl)) {
+      setErrorMsg(
+        "Google Drive URL must be a valid https://drive.google.com/ sharing link or left empty."
+      );
+      return;
+    }
 
     setSaving(true);
     setErrorMsg(null);
@@ -175,6 +189,7 @@ export function AlbumFormModal({
         eventId: selectedEventId || null,
         coverImage: coverImage.trim(),
         coverStoragePath: coverStoragePath.trim(),
+        googleDriveUrl: sanitizeGoogleDriveUrl(googleDriveUrl),
         published,
       };
 
@@ -434,6 +449,32 @@ export function AlbumFormModal({
                 />
               </div>
             </div>
+          </div>
+
+          {/* Optional Google Drive Folder URL */}
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <label className="text-xs font-bold uppercase tracking-wider text-white/60 inline-flex items-center gap-1.5">
+                <Link2 className="w-3.5 h-3.5 text-primary" />
+                Google Drive Folder URL (Optional)
+              </label>
+              {googleDriveUrl && (
+                <button
+                  type="button"
+                  onClick={() => setGoogleDriveUrl("")}
+                  className="text-xs text-red-400 hover:text-red-300 cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <input
+              type="url"
+              value={googleDriveUrl}
+              onChange={(e) => setGoogleDriveUrl(e.target.value)}
+              placeholder="https://drive.google.com/drive/folders/..."
+              className="w-full min-h-[44px] bg-[#14141B] border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-primary/60"
+            />
           </div>
 
           {/* Visibility Switch */}

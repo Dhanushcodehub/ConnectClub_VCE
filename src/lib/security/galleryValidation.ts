@@ -105,6 +105,29 @@ export function sanitizeGoogleDriveUrl(rawUrl: unknown): string | null {
   return new URL(trimmed).toString();
 }
 
+/**
+ * Extracts a Google Drive folder ID from a validated folder URL.
+ */
+export function extractGoogleDriveFolderId(rawUrl: unknown): string | null {
+  if (typeof rawUrl !== "string") return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || !isValidGoogleDriveUrl(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const folderMatch = parsed.pathname.match(
+      /^\/drive\/(?:u\/\d+\/)?folders\/([A-Za-z0-9_-]{8,})/
+    );
+    if (folderMatch?.[1]) return folderMatch[1];
+    if (/^\/(?:open|folderview)\b/.test(parsed.pathname)) {
+      const id = parsed.searchParams.get("id") || "";
+      if (/^[A-Za-z0-9_-]{8,}$/.test(id)) return id;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function sanitizeAlbumInput(body: Record<string, unknown>, isCreate = true) {
   const errors: string[] = [];
 
@@ -144,6 +167,12 @@ export function sanitizeAlbumInput(body: Record<string, unknown>, isCreate = tru
   }
 
   const coverStoragePath = sanitizeStoragePath(body.coverStoragePath);
+  if (!isValidGoogleDriveUrl(body.googleDriveUrl)) {
+    errors.push(
+      "Google Drive URL must be a valid https://drive.google.com/ sharing link."
+    );
+  }
+  const googleDriveUrl = sanitizeGoogleDriveUrl(body.googleDriveUrl);
   const published = typeof body.published === "boolean" ? body.published : false;
 
   return {
@@ -158,6 +187,7 @@ export function sanitizeAlbumInput(body: Record<string, unknown>, isCreate = tru
       eventId,
       coverImage,
       coverStoragePath,
+      googleDriveUrl,
       published,
     },
   };
