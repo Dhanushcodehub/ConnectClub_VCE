@@ -12,6 +12,7 @@ import {
   Share2,
 } from "lucide-react";
 import ShareCertificateButton from "@/app/certificates/battleground/[id]/ShareCertificateButton";
+import CertificatePdfViewer from "@/components/certificates/CertificatePdfViewer";
 
 interface CertificateData {
   id: string;
@@ -137,8 +138,8 @@ export default function CertificateWorkspace() {
 
               <div className="flex min-h-[48vh] w-full items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-white p-1.5 shadow-2xl shadow-black/30 sm:min-h-[58vh] sm:p-2">
                 {certificate.extension === ".pdf" ? (
-                  <iframe
-                    src={certificate.url}
+                  <CertificatePdfViewer
+                    url={certificate.url}
                     title={certificate.fileName}
                     className="h-[58vh] min-h-[360px] w-full rounded-lg sm:h-[68vh]"
                   />

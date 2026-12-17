@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CheckCircle, Download } from "lucide-react";
 import { findBattlegroundCertificate, rollNumberFileName } from "@/lib/staticCertificates";
 import ShareCertificateButton from "./ShareCertificateButton";
+import CertificatePdfViewer from "@/components/certificates/CertificatePdfViewer";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export default async function BattlegroundCertificatePage({
 
         <div className="glass-card w-full overflow-hidden rounded-2xl bg-white p-2 shadow-2xl sm:p-3">
           {certificate.extension === ".pdf" ? (
-            <iframe src={certificate.url} title={certificate.fileName} className="h-[75vh] w-full" />
+            <CertificatePdfViewer url={certificate.url} title={certificate.fileName} className="h-[75vh] w-full" />
           ) : (
             <img src={certificate.url} alt="Battleground certificate" className="block h-auto w-full" />
           )}
