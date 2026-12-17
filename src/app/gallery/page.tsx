@@ -1,33 +1,23 @@
-import type { Metadata } from "next";
-import { getPublishedGalleryAlbums } from "@/lib/firebase/gallery";
-import GalleryClient from "./GalleryClient";
-
-export const dynamic = "force-dynamic";
+import { Metadata } from 'next';
+import GalleryClient from './GalleryClient';
 
 export const metadata: Metadata = {
-  title: "Gallery | Connect Club VCE",
-  description:
-    "Browse event-wise photo albums from Connect Club VCE workshops, hackathons, guest talks, competitions, and community moments.",
-  alternates: {
-    canonical: "/gallery",
-  },
+  title: 'Gallery | Connect Club VCE',
+  description: 'Explore photos and memories from Connect Club events, workshops, and community activities at Vardhaman College of Engineering.',
   openGraph: {
-    title: "Gallery | Connect Club VCE",
-    description:
-      "Browse event-wise photo albums from Connect Club workshops, hackathons, guest talks, and community moments.",
-    url: "/gallery",
-    siteName: "Connect Club VCE",
-    type: "website",
+    title: 'Gallery | Connect Club VCE',
+    description: 'Explore photos and memories from Connect Club events, workshops, and community activities at Vardhaman College of Engineering.',
+    url: 'https://connectclub-vce.vercel.app/gallery',
+    siteName: 'Connect Club VCE',
+    type: 'website',
   },
   twitter: {
-    card: "summary_large_image",
-    title: "Gallery | Connect Club VCE",
-    description:
-      "Browse event-wise photo albums from Connect Club workshops, hackathons, guest talks, and community moments.",
+    card: 'summary_large_image',
+    title: 'Gallery | Connect Club VCE',
+    description: 'Explore photos and memories from Connect Club events, workshops, and community activities at Vardhaman College of Engineering.',
   },
 };
 
-export default async function GalleryPage() {
-  const initialAlbums = await getPublishedGalleryAlbums({ sort: "latest" });
-  return <GalleryClient initialAlbums={initialAlbums} />;
+export default function GalleryPage() {
+  return <GalleryClient />;
 }
