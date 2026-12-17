@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getEventBySlug, getEvents } from "@/lib/firebase/api";
-import { Calendar, MapPin, Users, ArrowRight, CheckCircle2 } from "lucide-react";
-import Link from "next/link";
-import { cn } from "@/lib/utils";
+import { getEventBySlug } from "@/lib/firebase/api";
+import { getPublishedEventGallery } from "@/lib/firebase/gallery";
+import { sanitizeGoogleDriveUrl } from "@/lib/security/galleryValidation";
 import EventDetailClient from "./EventDetailClient";
 import ComingSoonClient from "./ComingSoonClient";
 
@@ -81,6 +80,12 @@ export default async function EventDetailPage({
     );
   }
 
+  const eventGallery = await getPublishedEventGallery({
+    id: event.id,
+    galleryAlbumId: event.galleryAlbumId,
+  });
+  const safeGoogleDriveUrl = sanitizeGoogleDriveUrl(event.googleDriveUrl);
+
   // Event JSON-LD Structured Data
   const eventJsonLd = {
     "@context": "https://schema.org",
@@ -137,7 +142,11 @@ export default async function EventDetailPage({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(eventJsonLd) }}
       />
 
-      <EventDetailClient event={event} />
+      <EventDetailClient
+        event={event}
+        eventGallery={eventGallery}
+        googleDriveUrl={safeGoogleDriveUrl}
+      />
     </article>
   );
 }

@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Share2, Calendar, Clock, MapPin, ExternalLink, CheckCircle2, PlayCircle, X, Loader2 } from "lucide-react";
+import { ArrowLeft, Share2, Calendar, Clock, MapPin, ExternalLink, CheckCircle2 } from "lucide-react";
 import { ConnectEvent } from "@/lib/data/events";
-import { cn } from "@/lib/utils";
+import type { PublishedEventGalleryResult } from "@/lib/firebase/gallery";
+import { EventGallerySection } from "@/components/events/EventGallerySection";
 import { useAuth } from "@/lib/contexts/AuthContext";
 import { toast } from "sonner";
 import { escapeHtml, getSafeHref, getSafeMediaUrl } from "@/lib/security/sanitizeUrl";
@@ -23,22 +23,21 @@ const formatText = (text?: string) => {
   });
 };
 
-const isVideoMedia = (url: string) => {
-  if (!url) return false;
-  const lowerUrl = url.toLowerCase();
-  return lowerUrl.includes(".mp4") || lowerUrl.includes(".webm") || lowerUrl.includes(".ogg");
-};
-
-export default function EventDetailClient({ event }: { event: ConnectEvent }) {
+export default function EventDetailClient({
+  event,
+  eventGallery,
+  googleDriveUrl,
+}: {
+  event: ConnectEvent;
+  eventGallery?: PublishedEventGalleryResult;
+  googleDriveUrl?: string | null;
+}) {
   const router = useRouter();
   const { user } = useAuth();
-  const [mounted, setMounted] = useState(false);
-  const [selectedMedia, setSelectedMedia] = useState<string | null>(null);
   const [isRegistered, setIsRegistered] = useState(false);
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    setMounted(true);
 
     if (user?.uid && event?.id) {
       import("@/lib/firebase/users").then(({ checkEventRegistration }) => {
@@ -84,8 +83,6 @@ export default function EventDetailClient({ event }: { event: ConnectEvent }) {
       toast.success("Link copied to clipboard!");
     }
   };
-
-  if (!mounted) return null;
 
   return (
     <div className="min-h-screen pt-24 pb-20">
@@ -287,51 +284,6 @@ export default function EventDetailClient({ event }: { event: ConnectEvent }) {
               </section>
             )}
 
-            {/* Gallery / Albums (if any) */}
-            {event.galleryAlbums && event.galleryAlbums.length > 0 && (
-              <section className="bg-[#111114] border border-white/[0.05] rounded-2xl overflow-hidden">
-                <div className="p-6 md:p-8 border-b border-white/[0.05]">
-                  <h2 className="text-xl font-bold text-white">Event Gallery</h2>
-                </div>
-                <div className="p-6 md:p-8">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {event.galleryAlbums.map((media, idx) => {
-                      const isVideo = isVideoMedia(media);
-                      return (
-                        <div
-                          key={idx}
-                          className="relative aspect-video rounded-xl overflow-hidden bg-white/5 border border-white/10 group cursor-pointer"
-                          onClick={() => setSelectedMedia(media)}
-                        >
-                          {isVideo ? (
-                            <>
-                              <video
-                                src={media}
-                                autoPlay
-                                muted
-                                loop
-                                playsInline
-                                className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 pointer-events-none"
-                              />
-                              <div className="absolute inset-0 bg-black/20 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                                <PlayCircle className="w-12 h-12 text-white/80" />
-                              </div>
-                            </>
-                          ) : (
-                            <img
-                              src={media}
-                              alt={`Gallery media ${idx + 1}`}
-                              className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 pointer-events-none"
-                            />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </section>
-            )}
-
           </div>
 
           {/* Right: Sticky Sidebar (Venue & Entry) */}
@@ -402,48 +354,18 @@ export default function EventDetailClient({ event }: { event: ConnectEvent }) {
 
         </div>
 
+        {/* Event-Specific Photo Gallery (below event details, before footer) */}
+        <EventGallerySection
+          eventTitle={event.title}
+          album={eventGallery?.album ?? null}
+          initialPhotos={eventGallery?.photos ?? []}
+          initialNextCursor={eventGallery?.nextCursor ?? null}
+          initialHasMore={eventGallery?.hasMore ?? false}
+          googleDriveUrl={googleDriveUrl ?? null}
+          legacyMedia={event.galleryAlbums ?? []}
+        />
+
       </div>
-
-      {/* Media Lightbox rendered via Portal */}
-      {selectedMedia && mounted && createPortal(
-        <div
-          className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/95 backdrop-blur-sm p-4 cursor-pointer"
-          onClick={() => setSelectedMedia(null)}
-        >
-          <button
-            type="button"
-            className="absolute top-4 right-4 md:top-6 md:right-6 p-3 bg-black/50 hover:bg-black/80 border border-white/10 text-white rounded-full transition-all z-[10000] shadow-2xl"
-            onClick={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setSelectedMedia(null);
-            }}
-          >
-            <X className="w-6 h-6" />
-          </button>
-
-          <div
-            className="relative flex items-center justify-center max-w-6xl max-h-[90vh] w-auto h-auto cursor-auto"
-            onClick={(e) => e.stopPropagation()} // Prevent clicking the actual media from closing
-          >
-            {isVideoMedia(selectedMedia) ? (
-              <video
-                src={selectedMedia}
-                controls
-                autoPlay
-                className="max-w-full max-h-[85vh] rounded-lg shadow-2xl"
-              />
-            ) : (
-              <img
-                src={selectedMedia}
-                alt="Expanded media"
-                className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl"
-              />
-            )}
-          </div>
-        </div>,
-        document.body
-      )}
     </div>
   );
 }

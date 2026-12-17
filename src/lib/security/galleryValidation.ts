@@ -61,6 +61,50 @@ export function sanitizeStoragePath(path: unknown): string {
   return cleaned;
 }
 
+const VALID_DRIVE_HOSTS = new Set(["drive.google.com", "docs.google.com"]);
+
+/**
+ * Validates an optional Google Drive sharing link (folders, files, or open/folderview IDs).
+ * Empty strings are permitted since Google Drive is optional.
+ */
+export function isValidGoogleDriveUrl(rawUrl: unknown): boolean {
+  if (rawUrl === undefined || rawUrl === null) return true;
+  if (typeof rawUrl !== "string") return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return true;
+  if (trimmed.length > 2048) return false;
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (!VALID_DRIVE_HOSTS.has(host)) return false;
+
+    const path = parsed.pathname;
+    if (/^\/drive\/(?:u\/\d+\/)?folders\/[A-Za-z0-9_-]{8,}/.test(path)) {
+      return true;
+    }
+    if (/^\/file\/d\/[A-Za-z0-9_-]{8,}/.test(path)) {
+      return true;
+    }
+    if (/^\/(?:open|folderview)\b/.test(path)) {
+      const idParam = parsed.searchParams.get("id") || "";
+      return /^[A-Za-z0-9_-]{8,}$/.test(idParam);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function sanitizeGoogleDriveUrl(rawUrl: unknown): string | null {
+  if (typeof rawUrl !== "string") return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  if (!isValidGoogleDriveUrl(trimmed)) return null;
+  return new URL(trimmed).toString();
+}
+
 export function sanitizeAlbumInput(body: Record<string, unknown>, isCreate = true) {
   const errors: string[] = [];
 

@@ -106,6 +106,7 @@ export async function POST(req: NextRequest) {
 
     const createdRefs: FirebaseFirestore.DocumentReference[] = [];
     let albumSlug = albumId;
+    let linkedEventId = "";
 
     await db.runTransaction(async (tx) => {
       const albumSnap = await tx.get(albumRef);
@@ -114,6 +115,7 @@ export async function POST(req: NextRequest) {
       }
       const albumData = albumSnap.data() || {};
       albumSlug = typeof albumData.slug === "string" ? albumData.slug : albumId;
+      linkedEventId = typeof albumData.eventId === "string" ? albumData.eventId.trim() : "";
       const isPublished = Boolean(albumData.published);
       const currentCount = existingPhotosSnap.size;
       const hasCover = typeof albumData.coverImage === "string" && albumData.coverImage.trim().length > 0;
@@ -162,6 +164,7 @@ export async function POST(req: NextRequest) {
 
     revalidatePath("/gallery");
     revalidatePath(`/gallery/${albumSlug}`);
+    if (linkedEventId) revalidatePath(`/events/${linkedEventId}`);
 
     return NextResponse.json(
       {

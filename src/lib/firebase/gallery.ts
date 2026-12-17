@@ -307,3 +307,130 @@ export async function getPublishedAlbumPhotos(
 
   return { photos: [], nextCursor: null, hasMore: false };
 }
+
+export interface PublishedEventGalleryResult {
+  album: GalleryAlbum | null;
+  photos: GalleryPhoto[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+/**
+ * Resolves the published gallery album & photos belonging exclusively to `event.id`.
+ * Never returns unpublished albums/photos or albums bound to a different event.
+ */
+export async function getPublishedEventGallery(event: {
+  id: string;
+  galleryAlbumId?: string | null;
+}): Promise<PublishedEventGalleryResult> {
+  if (!event?.id) {
+    return { album: null, photos: [], nextCursor: null, hasMore: false };
+  }
+
+  let matchedAlbum: GalleryAlbum | null = null;
+  const preferredAlbumId =
+    typeof event.galleryAlbumId === "string" ? event.galleryAlbumId.trim() : "";
+
+  const adminDb = tryGetAdminDb();
+  if (adminDb) {
+    try {
+      if (preferredAlbumId) {
+        const albumSnap = await adminDb
+          .collection(GALLERY_ALBUMS_COLLECTION)
+          .doc(preferredAlbumId)
+          .get();
+        if (albumSnap.exists) {
+          const candidate = normalizeAlbumDoc(
+            albumSnap.id,
+            (albumSnap.data() || {}) as Record<string, unknown>
+          );
+          if (
+            candidate.published &&
+            (!candidate.eventId || candidate.eventId === event.id)
+          ) {
+            matchedAlbum = candidate;
+          }
+        }
+      }
+
+      if (!matchedAlbum) {
+        const byEventSnap = await adminDb
+          .collection(GALLERY_ALBUMS_COLLECTION)
+          .where("eventId", "==", event.id)
+          .where("published", "==", true)
+          .limit(1)
+          .get();
+        if (!byEventSnap.empty) {
+          const docSnap = byEventSnap.docs[0];
+          const candidate = normalizeAlbumDoc(
+            docSnap.id,
+            (docSnap.data() || {}) as Record<string, unknown>
+          );
+          if (candidate.published && candidate.eventId === event.id) {
+            matchedAlbum = candidate;
+          }
+        }
+      }
+    } catch (error) {
+      console.error("[Gallery] Admin SDK error loading event gallery:", error);
+    }
+  } else if (isFirebaseConfigured && db) {
+    try {
+      if (preferredAlbumId) {
+        const albumSnap = await getDoc(
+          fsDoc(db, GALLERY_ALBUMS_COLLECTION, preferredAlbumId)
+        );
+        if (albumSnap.exists()) {
+          const candidate = normalizeAlbumDoc(
+            albumSnap.id,
+            (albumSnap.data() || {}) as Record<string, unknown>
+          );
+          if (
+            candidate.published &&
+            (!candidate.eventId || candidate.eventId === event.id)
+          ) {
+            matchedAlbum = candidate;
+          }
+        }
+      }
+
+      if (!matchedAlbum) {
+        const q = query(
+          collection(db, GALLERY_ALBUMS_COLLECTION),
+          where("eventId", "==", event.id),
+          where("published", "==", true),
+          fsLimit(1)
+        );
+        const byEventSnap = await getDocs(q);
+        if (!byEventSnap.empty) {
+          const docSnap = byEventSnap.docs[0];
+          const candidate = normalizeAlbumDoc(
+            docSnap.id,
+            (docSnap.data() || {}) as Record<string, unknown>
+          );
+          if (candidate.published && candidate.eventId === event.id) {
+            matchedAlbum = candidate;
+          }
+        }
+      }
+    } catch (error) {
+      console.error("[Gallery] Client SDK error loading event gallery:", error);
+    }
+  }
+
+  if (!matchedAlbum || !matchedAlbum.published) {
+    return { album: null, photos: [], nextCursor: null, hasMore: false };
+  }
+
+  const { photos, nextCursor, hasMore } = await getPublishedAlbumPhotos(
+    matchedAlbum.id,
+    { limit: 24 }
+  );
+
+  return {
+    album: matchedAlbum,
+    photos,
+    nextCursor,
+    hasMore,
+  };
+}

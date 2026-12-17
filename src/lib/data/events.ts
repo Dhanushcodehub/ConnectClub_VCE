@@ -13,6 +13,8 @@ export interface ConnectEvent {
   registrationLink?: string;
   faqs?: { question: string; answer: string }[];
   galleryAlbums?: string[];
+  galleryAlbumId?: string | null;
+  googleDriveUrl?: string | null;
   certificates?: boolean;
   highlights?: string[];
   time?: string;

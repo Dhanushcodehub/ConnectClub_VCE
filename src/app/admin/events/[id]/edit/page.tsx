@@ -8,11 +8,15 @@ import { ArrowLeft, Save, Loader2, Plus, Trash2, Lock, Unlock, Eye, EyeOff } fro
 import Link from "next/link";
 import ImageUploader from "@/components/ImageUploader";
 import MediaUploader from "@/components/MediaUploader";
-import { EventStatus, ConnectEvent } from "@/lib/data/events";
+import { AdminEventGalleryConfig } from "@/components/admin/events/AdminEventGalleryConfig";
+import { useAuth } from "@/lib/contexts/AuthContext";
+import { isValidGoogleDriveUrl, sanitizeGoogleDriveUrl } from "@/lib/security/galleryValidation";
+import { EventStatus, ConnectEvent, eventsData } from "@/lib/data/events";
 import { cn } from "@/lib/utils";
 
 export default function EditEventPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter();
+  const { user } = useAuth();
   const { id } = use(params);
   const [loading, setLoading] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -30,6 +34,8 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
     agenda: [],
     faqs: [],
     galleryAlbums: [],
+    galleryAlbumId: "",
+    googleDriveUrl: "",
     highlights: [],
     certificates: false,
     isClosed: false,
@@ -46,13 +52,24 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
           const data = docSnap.data() as ConnectEvent;
           setFormData({
             ...data,
+            galleryAlbumId: data.galleryAlbumId || "",
+            googleDriveUrl: data.googleDriveUrl || "",
             isClosed: Boolean(data.isClosed),
             hidden: Boolean(data.hidden),
             comingSoon: Boolean(data.comingSoon),
           });
         } else {
-          alert("Event not found");
-          router.push("/admin/events");
+          const fallback = eventsData.find((ev) => ev.id === id);
+          if (fallback) {
+            setFormData({
+              ...fallback,
+              galleryAlbumId: fallback.galleryAlbumId || "",
+              googleDriveUrl: fallback.googleDriveUrl || "",
+            });
+          } else {
+            alert("Event not found");
+            router.push("/admin/events");
+          }
         }
       } catch (err) {
         console.error("Error fetching event:", err);
@@ -69,21 +86,62 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
       alert("Please fill in the title and upload a banner.");
       return;
     }
+    if (!isValidGoogleDriveUrl(formData.googleDriveUrl)) {
+      alert("Please enter a valid Google Drive sharing link (https://drive.google.com/...) or leave it empty.");
+      return;
+    }
 
     setLoading(true);
     try {
+      const safeDriveUrl = sanitizeGoogleDriveUrl(formData.googleDriveUrl);
+      const cleanAlbumId = formData.galleryAlbumId?.trim() || null;
+
       await updateDoc(doc(db, "events", id), {
         ...formData,
+        galleryAlbumId: cleanAlbumId,
+        googleDriveUrl: safeDriveUrl,
         isClosed: Boolean(formData.isClosed),
         hidden: Boolean(formData.hidden),
         comingSoon: Boolean(formData.comingSoon),
+      }).catch(async () => {
+        // Fallback if event only existed in static eventsData before editing
+        const { setDoc } = await import("firebase/firestore");
+        await setDoc(
+          doc(db, "events", id),
+          {
+            ...formData,
+            id,
+            galleryAlbumId: cleanAlbumId,
+            googleDriveUrl: safeDriveUrl,
+            isClosed: Boolean(formData.isClosed),
+            hidden: Boolean(formData.hidden),
+            comingSoon: Boolean(formData.comingSoon),
+          },
+          { merge: true }
+        );
       });
+
+      const token = await user?.getIdToken().catch(() => null);
+      if (token) {
+        await fetch("/api/admin/events/gallery", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            eventId: id,
+            galleryAlbumId: cleanAlbumId,
+            googleDriveUrl: safeDriveUrl,
+          }),
+        }).catch(() => {});
+      }
 
       // Instantly revalidate the public cache so users see the changes
       await fetch("/api/admin/revalidate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paths: ["/events", "/"] }),
+        body: JSON.stringify({ paths: ["/events", `/events/${id}`, "/"] }),
       });
 
       router.push("/admin/events");
@@ -621,6 +679,23 @@ export default function EditEventPage({ params }: { params: Promise<{ id: string
                   defaultImage={formData.banner}
                 />
               </div>
+
+              {/* Event Gallery Configuration (Firebase Album & Google Drive) */}
+              <AdminEventGalleryConfig
+                eventId={id}
+                eventTitle={formData.title}
+                eventDate={formData.date}
+                eventDescription={formData.description}
+                eventBanner={formData.banner}
+                galleryAlbumId={formData.galleryAlbumId || ""}
+                googleDriveUrl={formData.googleDriveUrl || ""}
+                onChangeAlbumId={(albumId) =>
+                  setFormData((prev) => ({ ...prev, galleryAlbumId: albumId }))
+                }
+                onChangeDriveUrl={(url) =>
+                  setFormData((prev) => ({ ...prev, googleDriveUrl: url }))
+                }
+              />
 
               {/* Gallery Albums */}
               <div className="bg-[#0c0c0e] border border-white/5 p-4 sm:p-6 rounded-2xl sm:rounded-3xl space-y-4">

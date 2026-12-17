@@ -146,6 +146,7 @@ export async function DELETE(
     let storagePathToDelete = "";
     let albumId = "";
     let albumSlug = "";
+    let linkedEventId = "";
     let deletedImageUrl = "";
 
     await db.runTransaction(async (tx) => {
@@ -168,6 +169,7 @@ export async function DELETE(
         if (albumSnap.exists) {
           const albumData = albumSnap.data() || {};
           albumSlug = typeof albumData.slug === "string" ? albumData.slug : albumId;
+          linkedEventId = typeof albumData.eventId === "string" ? albumData.eventId.trim() : "";
           const albumUpdate: Record<string, unknown> = {
             photoCount: remainingDocs.length,
             updatedAt: FieldValue.serverTimestamp(),
@@ -203,6 +205,9 @@ export async function DELETE(
     revalidatePath("/gallery");
     if (albumSlug) {
       revalidatePath(`/gallery/${albumSlug}`);
+    }
+    if (linkedEventId) {
+      revalidatePath(`/events/${linkedEventId}`);
     }
 
     return NextResponse.json({

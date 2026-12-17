@@ -118,10 +118,41 @@ service cloud.firestore {
         );
     }
 
-    // Public catalog collections (staff write)
-    match /events/{document=**} {
+    function isValidEventGoogleDriveUrl(data) {
+      return !('googleDriveUrl' in data) ||
+        data.googleDriveUrl == null ||
+        (
+          data.googleDriveUrl is string &&
+          data.googleDriveUrl.size() <= 2048 &&
+          (
+            data.googleDriveUrl == '' ||
+            data.googleDriveUrl.matches('^https://drive\\.google\\.com/.*') ||
+            data.googleDriveUrl.matches('^https://docs\\.google\\.com/.*')
+          )
+        );
+    }
+
+    function isValidEventGalleryFields(data) {
+      return isValidEventGoogleDriveUrl(data) &&
+        (!('galleryAlbumId' in data) || data.galleryAlbumId == null || (
+          data.galleryAlbumId is string &&
+          data.galleryAlbumId.size() <= 200
+        ));
+    }
+
+    // Public catalog collections (staff write; event gallery fields are admin-only)
+    match /events/{eventId} {
       allow read: if true;
-      allow write: if isStaff();
+      allow create: if (isAdmin() && isValidEventGalleryFields(request.resource.data)) ||
+        (isStaff() && !request.resource.data.keys().hasAny(['galleryAlbumId', 'googleDriveUrl']));
+      allow update: if (isAdmin() && isValidEventGalleryFields(request.resource.data)) ||
+        (isStaff() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['galleryAlbumId', 'googleDriveUrl']));
+      allow delete: if isStaff();
+
+      match /{allChildren=**} {
+        allow read: if true;
+        allow write: if isStaff();
+      }
     }
 
     match /projects/{projectId} {

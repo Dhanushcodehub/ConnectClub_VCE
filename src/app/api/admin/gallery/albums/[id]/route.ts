@@ -184,18 +184,23 @@ export async function PATCH(
       meta: { updatedFields: Object.keys(updatePayload) },
     });
 
-    revalidatePath("/gallery");
-    revalidatePath(`/gallery/${oldSlug}`);
-    if (newSlug !== oldSlug) {
-      revalidatePath(`/gallery/${newSlug}`);
-    }
-    revalidatePath("/sitemap.xml");
-
     const updatedSnap = await albumRef.get();
     const album = normalizeAlbumDoc(
       updatedSnap.id,
       (updatedSnap.data() || {}) as Record<string, unknown>
     );
+
+    revalidatePath("/gallery");
+    revalidatePath(`/gallery/${oldSlug}`);
+    if (newSlug !== oldSlug) {
+      revalidatePath(`/gallery/${newSlug}`);
+    }
+    const oldEventId = typeof existingData.eventId === "string" ? existingData.eventId.trim() : "";
+    if (oldEventId) revalidatePath(`/events/${oldEventId}`);
+    if (album.eventId && album.eventId !== oldEventId) {
+      revalidatePath(`/events/${album.eventId}`);
+    }
+    revalidatePath("/sitemap.xml");
 
     return NextResponse.json({ success: true, album });
   } catch (error) {
@@ -280,6 +285,8 @@ export async function DELETE(
 
     revalidatePath("/gallery");
     revalidatePath(`/gallery/${slug}`);
+    const deletedEventId = typeof albumData.eventId === "string" ? albumData.eventId.trim() : "";
+    if (deletedEventId) revalidatePath(`/events/${deletedEventId}`);
     revalidatePath("/sitemap.xml");
 
     return NextResponse.json({

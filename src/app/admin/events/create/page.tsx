@@ -8,11 +8,15 @@ import { ArrowLeft, Save, Loader2, Plus, Trash2, Lock, Unlock, Eye, EyeOff } fro
 import Link from "next/link";
 import ImageUploader from "@/components/ImageUploader";
 import MediaUploader from "@/components/MediaUploader";
+import { AdminEventGalleryConfig } from "@/components/admin/events/AdminEventGalleryConfig";
+import { useAuth } from "@/lib/contexts/AuthContext";
+import { isValidGoogleDriveUrl, sanitizeGoogleDriveUrl } from "@/lib/security/galleryValidation";
 import { EventStatus, ConnectEvent } from "@/lib/data/events";
 import { cn } from "@/lib/utils";
 
 export default function CreateEventPage() {
   const router = useRouter();
+  const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   
   const [formData, setFormData] = useState<Omit<ConnectEvent, "id">>({
@@ -30,6 +34,8 @@ export default function CreateEventPage() {
     agenda: [],
     faqs: [],
     galleryAlbums: [],
+    galleryAlbumId: "",
+    googleDriveUrl: "",
     highlights: [],
     certificates: false,
     isClosed: false,
@@ -43,20 +49,45 @@ export default function CreateEventPage() {
       alert("Please fill in the title and upload a banner.");
       return;
     }
+    if (!isValidGoogleDriveUrl(formData.googleDriveUrl)) {
+      alert("Please enter a valid Google Drive sharing link (https://drive.google.com/...) or leave it empty.");
+      return;
+    }
 
     setLoading(true);
     try {
       const slug = formData.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      const safeDriveUrl = sanitizeGoogleDriveUrl(formData.googleDriveUrl);
+      const cleanAlbumId = formData.galleryAlbumId?.trim() || null;
+
       await setDoc(doc(collection(db, "events"), slug), {
         ...formData,
         id: slug,
+        galleryAlbumId: cleanAlbumId,
+        googleDriveUrl: safeDriveUrl,
       });
+
+      const token = await user?.getIdToken().catch(() => null);
+      if (token && (cleanAlbumId || safeDriveUrl)) {
+        await fetch("/api/admin/events/gallery", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            eventId: slug,
+            galleryAlbumId: cleanAlbumId,
+            googleDriveUrl: safeDriveUrl,
+          }),
+        }).catch(() => {});
+      }
 
       // Instantly revalidate the public cache so users see the changes
       await fetch("/api/admin/revalidate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paths: ["/events", "/"] }),
+        body: JSON.stringify({ paths: ["/events", `/events/${slug}`, "/"] }),
       });
 
       router.push("/admin/events");
@@ -583,7 +614,24 @@ export default function CreateEventPage() {
                 )}
               </div>
 
-              {/* Gallery Media */}
+              {/* Event Gallery Configuration (Firebase Album & Google Drive) */}
+              <AdminEventGalleryConfig
+                eventId={undefined}
+                eventTitle={formData.title}
+                eventDate={formData.date}
+                eventDescription={formData.description}
+                eventBanner={formData.banner}
+                galleryAlbumId={formData.galleryAlbumId || ""}
+                googleDriveUrl={formData.googleDriveUrl || ""}
+                onChangeAlbumId={(albumId) =>
+                  setFormData((prev) => ({ ...prev, galleryAlbumId: albumId }))
+                }
+                onChangeDriveUrl={(url) =>
+                  setFormData((prev) => ({ ...prev, googleDriveUrl: url }))
+                }
+              />
+
+              {/* Gallery Media (Legacy Inline Media) */}
               <div className="bg-[#0c0c0e] border border-white/5 p-4 sm:p-6 rounded-2xl sm:rounded-3xl space-y-4">
                 <div className="flex items-center justify-between mb-3 sm:mb-4">
                   <h2 className="text-base sm:text-lg font-bold text-white">Gallery Media</h2>
