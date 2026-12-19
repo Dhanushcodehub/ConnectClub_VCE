@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
@@ -9,6 +9,7 @@ import {
   X,
   ZoomIn,
   Images,
+  ImageOff,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
@@ -40,6 +41,7 @@ interface MediaItem {
   googleDriveUrl?: string | null;
 }
 
+const emptySubscribe = () => () => {};
 const categories: Category[] = ["All", ...GALLERY_CATEGORIES];
 
 /* ─── Marquee Row Component ────────────────────────────────────────────────── */
@@ -136,32 +138,40 @@ export default function GalleryClient({
   const [selectedMedia, setSelectedMedia] = useState<MediaItem | null>(null);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [visibleCount, setVisibleCount] = useState(24);
-  const mounted = typeof window !== "undefined";
+  const [failedLightboxIds, setFailedLightboxIds] = useState<Record<string, boolean>>({});
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
   const galleryItems: MediaItem[] = useMemo(() => {
-    if (initialPhotos.length > 0) {
-      return initialPhotos
-        .filter((p) => Boolean(p.imageUrl))
+    const safePhotos = Array.isArray(initialPhotos) ? initialPhotos : [];
+    const safeAlbums = Array.isArray(initialAlbums) ? initialAlbums : [];
+
+    if (safePhotos.length > 0) {
+      return safePhotos
+        .filter((p) => Boolean(p && typeof p.imageUrl === "string" && p.imageUrl))
         .map((photo) => ({
-          id: photo.id,
-          src: photo.imageUrl,
-          category: photo.albumCategory || "Workshops",
-          albumTitle: photo.albumTitle || "Event Album",
-          albumSlug: photo.albumSlug || "",
-          alt: photo.caption || photo.albumTitle || "Connect Club Moment",
+          id: String(photo.id || ""),
+          src: String(photo.imageUrl),
+          category: String(photo.albumCategory || "Workshops"),
+          albumTitle: String(photo.albumTitle || "Event Album"),
+          albumSlug: String(photo.albumSlug || ""),
+          alt: String(photo.caption || photo.albumTitle || "Connect Club Moment"),
           googleDriveUrl: sanitizeGoogleDriveUrl(photo.googleDriveUrl),
         }));
     }
 
-    return initialAlbums
-      .filter((a) => a.published && Boolean(a.coverImage))
+    return safeAlbums
+      .filter((a) => Boolean(a && a.published && typeof a.coverImage === "string" && a.coverImage))
       .map((album) => ({
         id: `alb-${album.id}`,
-        src: album.coverImage,
-        category: album.category || "Workshops",
-        albumTitle: album.title,
-        albumSlug: album.slug,
-        alt: album.title,
+        src: String(album.coverImage),
+        category: String(album.category || "Workshops"),
+        albumTitle: String(album.title || "Event Album"),
+        albumSlug: String(album.slug || ""),
+        alt: String(album.title || "Connect Club Moment"),
         googleDriveUrl: sanitizeGoogleDriveUrl(album.googleDriveUrl),
       }));
   }, [initialAlbums, initialPhotos]);
@@ -443,15 +453,33 @@ export default function GalleryClient({
                     duration: 0.4,
                     ease: [0.16, 1, 0.3, 1],
                   }}
+                  onClick={(e) => e.stopPropagation()}
                   className="relative w-[90vw] max-w-5xl flex items-center justify-center"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={selectedMedia.src}
-                    alt={selectedMedia.alt}
-                    onClick={(e) => e.stopPropagation()}
-                    className="w-full max-h-[80vh] rounded-2xl shadow-[0_32px_80px_rgba(0,0,0,0.8)] object-contain border border-white/10"
-                  />
+                  {failedLightboxIds[selectedMedia.id] ? (
+                    <div className="w-full max-w-xl aspect-[16/10] rounded-2xl border border-white/10 bg-[#0C0C12] flex flex-col items-center justify-center text-white/40 p-8 text-center">
+                      <ImageOff className="w-10 h-10 mb-3 opacity-60" />
+                      <p className="text-sm font-semibold text-white/75">
+                        Unable to load this photo
+                      </p>
+                      <p className="text-xs text-white/40 mt-1">
+                        The image may be temporarily unavailable or restricted on Google Drive.
+                      </p>
+                    </div>
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={selectedMedia.src}
+                      alt={selectedMedia.alt}
+                      onError={() =>
+                        setFailedLightboxIds((prev) => ({
+                          ...prev,
+                          [selectedMedia.id]: true,
+                        }))
+                      }
+                      className="w-full max-h-[80vh] rounded-2xl shadow-[0_32px_80px_rgba(0,0,0,0.8)] object-contain border border-white/10"
+                    />
+                  )}
                 </motion.div>
 
                 {/* Thumbnail strip */}

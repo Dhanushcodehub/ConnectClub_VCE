@@ -15,7 +15,15 @@ export async function GET(
 ) {
   try {
     const { fileId: rawFileId } = await context.params;
-    const fileId = decodeURIComponent(rawFileId || "").trim();
+    let fileId = "";
+    try {
+      fileId = decodeURIComponent(rawFileId || "").trim();
+    } catch {
+      return NextResponse.json(
+        { error: "Malformed Google Drive file ID." },
+        { status: 400 }
+      );
+    }
 
     if (!DRIVE_FILE_ID_PATTERN.test(fileId)) {
       return NextResponse.json(

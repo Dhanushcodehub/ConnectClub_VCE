@@ -360,4 +360,36 @@ test("Google Drive gallery workflow enforces admin auth, keeps GOOGLE_DRIVE_API_
   );
 });
 
+test("Gallery route includes Next 16 error boundary, safe Firestore client reuse, malformed-doc guards, and hydration-safe portals", () => {
+  const galleryError = readProjectFile("src/app/gallery/error.tsx");
+  const firebaseConfig = readProjectFile("src/lib/firebase/config.ts");
+  const galleryLib = readProjectFile("src/lib/firebase/gallery.ts");
+  const galleryClient = readProjectFile("src/app/gallery/GalleryClient.tsx");
+  const lightbox = readProjectFile("src/components/gallery/GalleryLightbox.tsx");
+
+  assert.ok(
+    galleryError.includes('"use client"') &&
+      galleryError.includes("unstable_retry") &&
+      galleryError.includes("Try Again") &&
+      !galleryError.includes("process.env"),
+    "Gallery error.tsx must provide Next 16 unstable_retry recovery without leaking env details"
+  );
+  assert.ok(
+    firebaseConfig.includes("getFirestore(firebaseApp)"),
+    "Firebase client config must safely fall back to getFirestore() when already initialized"
+  );
+  assert.ok(
+    galleryLib.includes("safeNormalizeAlbum") &&
+      galleryLib.includes("safeNormalizePhoto") &&
+      galleryLib.includes("Promise.all"),
+    "gallery.ts must safely skip malformed docs and run showcase queries in parallel"
+  );
+  assert.ok(
+    galleryClient.includes("useSyncExternalStore") &&
+      galleryClient.includes("failedLightboxIds") &&
+      lightbox.includes("useSyncExternalStore"),
+    "Portals must use hydration-safe useSyncExternalStore and lightbox must handle image load failures"
+  );
+});
+
 

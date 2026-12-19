@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -22,6 +22,8 @@ interface GalleryLightboxProps {
   onSelectIndex: (index: number) => void;
 }
 
+const emptySubscribe = () => () => {};
+
 export function GalleryLightbox({
   photos,
   albumTitle,
@@ -32,7 +34,11 @@ export function GalleryLightbox({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const overlayRef = useRef<HTMLDivElement>(null);
   const touchStartX = useRef<number | null>(null);
-  const mounted = typeof window !== "undefined";
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
 
   const isOpen = selectedIndex !== null && photos[selectedIndex] !== undefined;
   const activePhoto = isOpen && selectedIndex !== null ? photos[selectedIndex] : null;

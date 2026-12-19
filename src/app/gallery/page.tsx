@@ -25,6 +25,23 @@ export const metadata: Metadata = {
 };
 
 export default async function GalleryPage() {
-  const { albums, photos } = await getPublishedShowcasePhotos({ totalLimit: 180 });
-  return <GalleryClient initialAlbums={albums} initialPhotos={photos} />;
+  let showcase: Awaited<ReturnType<typeof getPublishedShowcasePhotos>>;
+  try {
+    showcase = await getPublishedShowcasePhotos({ totalLimit: 180 });
+  } catch (error) {
+    console.error("[GalleryPage] Failed to load gallery showcase:", {
+      name: error instanceof Error ? error.name : "UnknownError",
+      message: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
+
+  // Avoid duplicating inline cover images in the RSC payload when showcase photos are present
+  const fallbackAlbums = showcase.photos.length > 0 ? [] : showcase.albums;
+  return (
+    <GalleryClient
+      initialAlbums={fallbackAlbums}
+      initialPhotos={showcase.photos}
+    />
+  );
 }

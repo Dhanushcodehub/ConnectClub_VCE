@@ -26,18 +26,54 @@ export const GALLERY_PHOTOS_COLLECTION = "gallery_photos";
 
 function toIsoString(val: unknown): string {
   if (!val) return "";
-  if (typeof val === "string") return val;
-  if (typeof val === "object" && val !== null) {
-    const maybeTs = val as { toDate?: () => Date; seconds?: number };
-    if (typeof maybeTs.toDate === "function") {
-      return maybeTs.toDate().toISOString();
+  try {
+    if (typeof val === "string") return val;
+    if (typeof val === "object" && val !== null) {
+      const maybeTs = val as { toDate?: () => Date; seconds?: number };
+      if (typeof maybeTs.toDate === "function") {
+        const dt = maybeTs.toDate();
+        return dt instanceof Date && !Number.isNaN(dt.getTime())
+          ? dt.toISOString()
+          : "";
+      }
+      if (typeof maybeTs.seconds === "number" && Number.isFinite(maybeTs.seconds)) {
+        const dt = new Date(maybeTs.seconds * 1000);
+        return !Number.isNaN(dt.getTime()) ? dt.toISOString() : "";
+      }
     }
-    if (typeof maybeTs.seconds === "number") {
-      return new Date(maybeTs.seconds * 1000).toISOString();
+    if (val instanceof Date && !Number.isNaN(val.getTime())) {
+      return val.toISOString();
     }
+  } catch {
+    return "";
   }
-  if (val instanceof Date) return val.toISOString();
   return "";
+}
+
+function safeTimestampMs(iso: string): number {
+  if (!iso) return 0;
+  const parsed = Date.parse(iso);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function safeNormalizeAlbum(id: string, raw: unknown): GalleryAlbum | null {
+  try {
+    if (!raw || typeof raw !== "object") return null;
+    return normalizeAlbumDoc(id, raw as Record<string, unknown>);
+  } catch (err) {
+    console.error(`[Gallery] Skipping malformed album document "${id}":`, err);
+    return null;
+  }
+}
+
+function safeNormalizePhoto(id: string, raw: unknown): GalleryPhoto | null {
+  try {
+    if (!raw || typeof raw !== "object") return null;
+    return normalizePhotoDoc(id, raw as Record<string, unknown>);
+  } catch (err) {
+    console.error(`[Gallery] Skipping malformed photo document "${id}":`, err);
+    return null;
+  }
 }
 
 export function normalizeAlbumDoc(id: string, data: Record<string, unknown>): GalleryAlbum {
@@ -140,9 +176,9 @@ export async function getPublishedGalleryAlbums(options?: {
         .collection(GALLERY_ALBUMS_COLLECTION)
         .where("published", "==", true)
         .get();
-      albums = snap.docs.map((d) =>
-        normalizeAlbumDoc(d.id, d.data() as Record<string, unknown>)
-      );
+      albums = snap.docs
+        .map((d) => safeNormalizeAlbum(d.id, d.data()))
+        .filter((a): a is GalleryAlbum => a !== null);
     } catch (error) {
       console.error("[Gallery] Admin SDK error loading published albums:", error);
       albums = [];
@@ -154,9 +190,9 @@ export async function getPublishedGalleryAlbums(options?: {
         where("published", "==", true)
       );
       const snap = await getDocs(q);
-      albums = snap.docs.map((d) =>
-        normalizeAlbumDoc(d.id, d.data() as Record<string, unknown>)
-      );
+      albums = snap.docs
+        .map((d) => safeNormalizeAlbum(d.id, d.data()))
+        .filter((a): a is GalleryAlbum => a !== null);
     } catch (error) {
       console.error("[Gallery] Client SDK error loading published albums:", error);
       albums = [];
@@ -183,8 +219,8 @@ export async function getPublishedGalleryAlbums(options?: {
 
   const sortOrder = options?.sort === "oldest" ? "oldest" : "latest";
   albums.sort((a, b) => {
-    const msA = a.eventDateMs || Date.parse(a.createdAt) || 0;
-    const msB = b.eventDateMs || Date.parse(b.createdAt) || 0;
+    const msA = a.eventDateMs || safeTimestampMs(a.createdAt);
+    const msB = b.eventDateMs || safeTimestampMs(b.createdAt);
     return sortOrder === "oldest" ? msA - msB : msB - msA;
   });
 
@@ -484,7 +520,73 @@ export async function getPublishedShowcasePhotos(options?: {
   totalLimit?: number;
 }): Promise<{ albums: GalleryAlbum[]; photos: ShowcaseGalleryPhoto[] }> {
   const maxTotal = Math.min(Math.max(options?.totalLimit ?? 150, 1), 300);
-  const albums = await getPublishedGalleryAlbums({ sort: "latest" });
+  const adminDb = tryGetAdminDb();
+
+  let albums: GalleryAlbum[] = [];
+  let rawPhotos: GalleryPhoto[] = [];
+
+  if (adminDb) {
+    try {
+      const [albumsSnap, photosSnap] = await Promise.all([
+        adminDb
+          .collection(GALLERY_ALBUMS_COLLECTION)
+          .where("published", "==", true)
+          .get(),
+        adminDb
+          .collection(GALLERY_PHOTOS_COLLECTION)
+          .where("published", "==", true)
+          .get(),
+      ]);
+
+      albums = albumsSnap.docs
+        .map((d) => safeNormalizeAlbum(d.id, d.data()))
+        .filter((a): a is GalleryAlbum => a !== null && a.published === true);
+
+      rawPhotos = photosSnap.docs
+        .map((d) => safeNormalizePhoto(d.id, d.data()))
+        .filter((p): p is GalleryPhoto => p !== null);
+    } catch (error) {
+      console.error("[Gallery] Admin SDK error loading showcase:", error);
+      albums = [];
+      rawPhotos = [];
+    }
+  } else if (isFirebaseConfigured && db) {
+    try {
+      const [albumsSnap, photosSnap] = await Promise.all([
+        getDocs(
+          query(
+            collection(db, GALLERY_ALBUMS_COLLECTION),
+            where("published", "==", true)
+          )
+        ),
+        getDocs(
+          query(
+            collection(db, GALLERY_PHOTOS_COLLECTION),
+            where("published", "==", true)
+          )
+        ),
+      ]);
+
+      albums = albumsSnap.docs
+        .map((d) => safeNormalizeAlbum(d.id, d.data()))
+        .filter((a): a is GalleryAlbum => a !== null && a.published === true);
+
+      rawPhotos = photosSnap.docs
+        .map((d) => safeNormalizePhoto(d.id, d.data()))
+        .filter((p): p is GalleryPhoto => p !== null);
+    } catch (error) {
+      console.error("[Gallery] Client SDK error loading showcase:", error);
+      albums = [];
+      rawPhotos = [];
+    }
+  }
+
+  albums.sort((a, b) => {
+    const msA = a.eventDateMs || safeTimestampMs(a.createdAt);
+    const msB = b.eventDateMs || safeTimestampMs(b.createdAt);
+    return msB - msA;
+  });
+
   if (albums.length === 0) {
     return { albums: [], photos: [] };
   }
@@ -492,35 +594,6 @@ export async function getPublishedShowcasePhotos(options?: {
   const albumMap = new Map<string, GalleryAlbum>();
   for (const alb of albums) {
     if (alb.published) albumMap.set(alb.id, alb);
-  }
-
-  let rawPhotos: GalleryPhoto[] = [];
-  const adminDb = tryGetAdminDb();
-  if (adminDb) {
-    try {
-      const snap = await adminDb
-        .collection(GALLERY_PHOTOS_COLLECTION)
-        .where("published", "==", true)
-        .get();
-      rawPhotos = snap.docs.map((d) =>
-        normalizePhotoDoc(d.id, d.data() as Record<string, unknown>)
-      );
-    } catch (error) {
-      console.error("[Gallery] Admin SDK error loading showcase photos:", error);
-    }
-  } else if (isFirebaseConfigured && db) {
-    try {
-      const q = query(
-        collection(db, GALLERY_PHOTOS_COLLECTION),
-        where("published", "==", true)
-      );
-      const snap = await getDocs(q);
-      rawPhotos = snap.docs.map((d) =>
-        normalizePhotoDoc(d.id, d.data() as Record<string, unknown>)
-      );
-    } catch (error) {
-      console.error("[Gallery] Client SDK error loading showcase photos:", error);
-    }
   }
 
   const showcase: ShowcaseGalleryPhoto[] = [];
@@ -541,8 +614,8 @@ export async function getPublishedShowcasePhotos(options?: {
   showcase.sort((a, b) => {
     const albA = albumMap.get(a.albumId);
     const albB = albumMap.get(b.albumId);
-    const msA = albA?.eventDateMs || Date.parse(albA?.createdAt || "") || 0;
-    const msB = albB?.eventDateMs || Date.parse(albB?.createdAt || "") || 0;
+    const msA = albA?.eventDateMs || safeTimestampMs(albA?.createdAt || "");
+    const msB = albB?.eventDateMs || safeTimestampMs(albB?.createdAt || "");
     if (msB !== msA) return msB - msA;
     if (a.albumId !== b.albumId) return a.albumId.localeCompare(b.albumId);
     return a.order - b.order;

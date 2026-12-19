@@ -1,5 +1,5 @@
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
-import { initializeFirestore, type Firestore } from "firebase/firestore";
+import { getFirestore, initializeFirestore, type Firestore } from "firebase/firestore";
 import { getAuth, type Auth } from "firebase/auth";
 import { getStorage, type FirebaseStorage } from "firebase/storage";
 
@@ -22,9 +22,16 @@ const app: FirebaseApp | null =
     ? initializeApp(firebaseConfig)
     : (getApps()[0] ?? null);
 
-export const db: Firestore = (app
-  ? initializeFirestore(app, {})
-  : null) as unknown as Firestore;
+function resolveClientDb(firebaseApp: FirebaseApp | null): Firestore {
+  if (!firebaseApp) return null as unknown as Firestore;
+  try {
+    return initializeFirestore(firebaseApp, {});
+  } catch {
+    return getFirestore(firebaseApp);
+  }
+}
+
+export const db: Firestore = resolveClientDb(app);
 export const auth: Auth = (app ? getAuth(app) : null) as unknown as Auth;
 export const storage: FirebaseStorage = (app ? getStorage(app) : null) as unknown as FirebaseStorage;
 export default app;
